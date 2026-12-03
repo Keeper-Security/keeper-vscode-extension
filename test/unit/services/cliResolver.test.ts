@@ -343,6 +343,46 @@ describePosix('CliDetector (fake CLIs in temp dirs)', () => {
     );
   });
 
+  describe('Windows: detected paths never go through cmd.exe', () => {
+    const windowsEnv = (dir: string): ICliEnvironment => ({
+      ...env({ pathDirs: [dir] }),
+      isWindows: true,
+    });
+
+    it('detects keeper.exe (even with & or spaces in the path) and ignores .cmd/.bat', () => {
+      const dir = path.join(root, 'Program Files', 'a&b');
+      const exe = writeScript(path.join(dir, 'keeper.exe'));
+      writeScript(path.join(dir, 'keeper.cmd'));
+      writeScript(path.join(dir, 'keeper-smk.bat'));
+
+      const candidates = new CliDetector(
+        windowsEnv(dir),
+        probeVersion
+      ).findCandidates();
+
+      expect(candidates.map((c) => c.path)).toEqual([exe]);
+    });
+
+    it('rejects a .cmd set in cli.path, with the reason', async () => {
+      const cmd = writeScript(path.join(root, 'keeper.cmd'));
+
+      const result = await new CliDetector(
+        windowsEnv(root),
+        probeVersion
+      ).inspect(cmd);
+
+      expect(result).toEqual({
+        installs: [],
+        rejected: [
+          {
+            path: cmd,
+            reason: '.cmd/.bat launchers are not run directly; use the .exe',
+          },
+        ],
+      });
+    });
+  });
+
   it('lists installs on disk without running them (findCandidates)', async () => {
     const wrapper = smkWrapper('keeper.example.com');
     const keeper = writeScript(path.join(pathDir, 'keeper'));
@@ -657,7 +697,7 @@ describe('resolveCli', () => {
 });
 
 describe('CLI install helpers', () => {
-  it('builds argv without a shell, using cmd /c only for Windows shims and commands', () => {
+  it('builds argv without a shell; cmd /c only for the fixed Windows `keeper` fallback', () => {
     expect(
       buildSpawnSpec({ path: '/usr/local/bin/keeper' }, ['shell'], false)
     ).toEqual({
@@ -674,17 +714,31 @@ describe('CLI install helpers', () => {
       file: 'python3',
       args: ['-m', 'keepercommander', '--version'],
     });
+
+    // Windows: detected executables are started directly, whatever their path
     expect(
-      buildSpawnSpec({ path: 'C:\\Keeper\\keeper.cmd' }, ['shell'], true)
+      buildSpawnSpec(
+        { path: 'C:\\Program Files\\a&b\\keeper.exe' },
+        ['shell'],
+        true
+      )
     ).toEqual({
-      file: 'cmd',
-      args: ['/c', 'C:\\Keeper\\keeper.cmd', 'shell'],
+      file: 'C:\\Program Files\\a&b\\keeper.exe',
+      args: ['shell'],
     });
     expect(
-      buildSpawnSpec({ path: 'C:\\Keeper\\keeper.exe' }, ['shell'], true)
+      buildSpawnSpec(
+        { path: 'python -m keepercommander', isCommand: true },
+        ['--version'],
+        true
+      )
+    ).toEqual({ file: 'python', args: ['-m', 'keepercommander', '--version'] });
+    // ...and only the fixed `keeper` fallback uses cmd /c, as before SMK support
+    expect(
+      buildSpawnSpec({ path: 'keeper', isCommand: true }, ['shell'], true)
     ).toEqual({
-      file: 'C:\\Keeper\\keeper.exe',
-      args: ['shell'],
+      file: 'cmd',
+      args: ['/c', 'keeper', 'shell'],
     });
   });
 

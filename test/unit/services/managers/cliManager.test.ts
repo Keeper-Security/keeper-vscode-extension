@@ -115,6 +115,26 @@ describe('CliManager', () => {
       }
     );
 
+    itPosix(
+      'ignores relative PATH entries, which would resolve against the workspace',
+      () => {
+        process.env.PATH = [
+          '/usr/bin',
+          '.',
+          'node_modules/.bin',
+          '',
+          '  ',
+          './bin',
+          '/bin',
+        ].join(':');
+
+        const { pathDirs } = CliManager.getEnvironment();
+
+        expect(pathDirs.filter((dir) => !dir.startsWith('/'))).toEqual([]);
+        expect(pathDirs).toEqual(expect.arrayContaining(['/usr/bin', '/bin']));
+      }
+    );
+
     itPosix('also scans the invoking user home under sudo', () => {
       process.env.SUDO_USER = 'someone-else';
 

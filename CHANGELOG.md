@@ -15,6 +15,7 @@
   - Switching remembers the choice for this machine, restarts the Keeper shell and clears the saved folder, since folders belong to the previous vault. Only the CLIs you can switch to are run to check them, and deciding which commands to show uses file checks only, so it adds no startup cost.
 - **New settings**: `keeper-security.cli.flavor` (`auto`, `commander`, `smk`) and `keeper-security.cli.path` (explicit executable, overrides detection). Changing them restarts the Keeper shell on the next action.
 - **Fix**: Switching mode (e.g. KSM to CLI) could revert to the previous mode after the reload, mostly over slow WSL/remote connections, because the saved mode was not written before the window reloaded.
+- **Hardening**: A detected or configured Keeper CLI path is never passed to a shell. Relative `PATH` entries (for example `.`) are ignored, so a tool in the current or workspace folder is never run. On Windows only `.exe` files are detected and started directly; `cmd /c keeper` is used only as the fixed fallback, as before.
 - **Remote development**: Declared `extensionKind: ["workspace"]` so the Keeper CLI is always detected and run on the workspace machine (Remote-SSH, WSL, dev containers).
 - **Fix**: `record-add` / `nsf-record-add` are no longer re-run through the fallback executor when the persistent shell reports an error or times out. The first attempt may already have created the record, so the retry could create a duplicate.
 

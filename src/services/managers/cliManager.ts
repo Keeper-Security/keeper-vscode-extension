@@ -85,9 +85,12 @@ export class CliManager {
       homeDirs.push(isMac ? `/Users/${sudoUser}` : `/home/${sudoUser}`);
     }
 
+    // Absolute entries only: a relative one (".", "node_modules/.bin") would resolve
+    // against the current directory, which can be the workspace
     const pathDirs = (process.env.PATH ?? '')
       .split(path.delimiter)
-      .filter((dir) => dir.trim().length > 0);
+      .map((dir) => dir.trim())
+      .filter((dir) => path.isAbsolute(dir));
     if (!isWindows) {
       // VS Code launched from the Dock/Start menu often lacks these on PATH
       pathDirs.push(

@@ -23,10 +23,11 @@ import {
 const WINDOWS_EXECUTABLE_EXTENSION = /\.(exe|cmd|bat)$/i;
 const VERSION_PATTERN = /version\s+([0-9][0-9A-Za-z.\-+]*)/i;
 
+// On Windows only real executables are detected: a `.cmd`/`.bat` would have to
+// run through cmd.exe, and a detected path must never reach a shell. A `keeper`
+// shim is still found through the fixed `cmd /c keeper` fallback command.
 function executableNames(baseName: string, isWindows: boolean): string[] {
-  return isWindows
-    ? [`${baseName}.exe`, `${baseName}.cmd`, `${baseName}.bat`]
-    : [baseName];
+  return isWindows ? [`${baseName}.exe`] : [baseName];
 }
 
 function stripExecutableExtension(name: string): string {
@@ -75,9 +76,10 @@ export function getCliTerminalCommand(install: ICliInstall): string {
 }
 
 /**
- * Argv used to run `install` with `args`. No shell is involved, except that on
- * Windows `.cmd`/`.bat` shims and OS-resolved commands go through `cmd /c`,
- * which Node can't execute directly.
+ * Argv used to run `install` with `args`. Never a shell: detected paths are
+ * started directly. The one exception is the fixed Windows fallback `keeper`,
+ * run as `cmd /c keeper` exactly as before SMK support, so cmd.exe can find a
+ * `keeper.cmd`/`keeper.bat` shim on PATH. No detected value is put into it.
  */
 export function buildSpawnSpec(
   install: Pick<ICliInstall, 'path' | 'isCommand'>,
@@ -85,13 +87,11 @@ export function buildSpawnSpec(
   isWindows: boolean
 ): ISpawnSpec {
   if (install.isCommand) {
+    if (isWindows && install.path === KEEPER_CLI_EXECUTABLES.COMMANDER) {
+      return { file: 'cmd', args: ['/c', 'keeper', ...args] };
+    }
     const tokens = install.path.split(/\s+/).filter(Boolean);
-    return isWindows
-      ? { file: 'cmd', args: ['/c', ...tokens, ...args] }
-      : { file: tokens[0], args: [...tokens.slice(1), ...args] };
-  }
-  if (isWindows && /\.(cmd|bat)$/i.test(install.path)) {
-    return { file: 'cmd', args: ['/c', install.path, ...args] };
+    return { file: tokens[0], args: [...tokens.slice(1), ...args] };
   }
   return { file: install.path, args };
 }
@@ -284,7 +284,13 @@ export class CliDetector {
     const rejected: ICliRejectedCandidate[] = [];
     const candidate = this.classify(file);
     if (!candidate) {
-      rejected.push({ path: file, reason: 'not an executable file' });
+      rejected.push({
+        path: file,
+        reason:
+          this.env.isWindows && /\.(cmd|bat)$/i.test(file)
+            ? '.cmd/.bat launchers are not run directly; use the .exe'
+            : 'not an executable file',
+      });
       return { installs: [], rejected };
     }
     const install = await this.verify(candidate, rejected);
@@ -298,8 +304,28 @@ export class CliDetector {
    *    would talk to the wrong server)
    *  - any other `keeper-smk`: SMK with an unknown host
    *  - everything else: Commander
+   *
+   * On Windows a `.cmd`/`.bat` (e.g. set in `keeper-security.cli.path`) is
+   * rejected: it can only run through cmd.exe, and a configured or detected
+   * path is never handed to a shell. Use the `.exe`, or leave the setting empty.
    */
   private classify(file: string): CliCandidate | null {
+    const candidate = this.classifyByLocation(file);
+    if (
+      candidate &&
+      this.env.isWindows &&
+      /\.(cmd|bat)$/i.test(candidate.path)
+    ) {
+      this.log(
+        'warn',
+        `Skipping ${candidate.path}: .cmd/.bat launchers are not run directly. Use the .exe, or leave keeper-security.cli.path empty.`
+      );
+      return null;
+    }
+    return candidate;
+  }
+
+  private classifyByLocation(file: string): CliCandidate | null {
     const { isWindows } = this.env;
     if (!isExecutableFile(file, isWindows)) {
       return null;
