@@ -1,6 +1,6 @@
 # Change Log
 
-## 
+## 2.4.0
 
 - **Keeper SMK support** (In CLI mode): The extension now works with Keeper SMK as well as Keeper Commander, without a `keeper -> keeper-smk` symlink.
   - Detects `keeper-smk` on PATH and `~/.keeper-smk/<host>/bin/keeper-smk` (not on PATH by default), plus `keeper` on PATH, common install locations (`/usr/local/bin`, `/opt/homebrew/bin`, `~/.local/bin`, Python user dirs) and `python3 -m keepercommander`. Each candidate must answer `--version` with "Keeper Commander". Installs are deduplicated by symlink-resolved path.
