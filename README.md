@@ -23,7 +23,7 @@ This enable developers to manage secrets securely without leaving their developm
 
 - **Secret Management**: Save, retrieve, and generate secrets directly from VS Code using Keeper Security vault
 - **Dual Mode Support**: Choose between
-  - **CLI mode** (Keeper Commander CLI) - Default
+  - **CLI mode** (Keeper Commander CLI or Keeper SMK) - Default
   - **KSM mode** (Keeper Secrets Manager)
 - **Secret Detection**: Automatically detect potential secrets from configuration files using pattern recognition (API keys, passwords, tokens, JWT, AWS keys, Stripe keys, and more)
 - **Secure Execution**: Run commands with secrets injected from Keeper vault
@@ -39,6 +39,7 @@ This enable developers to manage secrets securely without leaving their developm
 - **Keeper Commander CLI**:
   - The **Keeper Commander CLI v18.0.5 or later** must be installed globally on your system using the official binary.
   - Authenticated using [Persistent login](https://docs.keeper.io/en/keeperpam/commander-cli/commander-installation-setup/logging-in#persistent-login-sessions-stay-logged-in) or [Biometric login](https://docs.keeper.io/en/keeperpam/commander-cli/commander-installation-setup/logging-in#logging-in-with-biometric-authentication)
+- **Or Keeper SMK** (Self Managed Keeper): its Commander CLI, installed by your SMK deployment's `setup.sh`.
 
 ### For KSM Mode:
 
@@ -83,6 +84,12 @@ This enable developers to manage secrets securely without leaving their developm
      - A biometric authentication prompt (fingerprint or Face ID) will be displayed.<br>With successful fingerprint or faceID authentication the registration will be completed.
 
 Refer to the [Logging in](https://docs.keeper.io/en/keeperpam/commander-cli/commander-installation-setup/logging-in) guide for full details.
+
+#### Using Keeper SMK
+
+The extension detects Keeper SMK automatically (`~/.keeper-smk/<host>/bin/keeper-smk`); it doesn't need to be on your PATH. Log in with that path instead of `keeper` (for example `~/.keeper-smk/<host>/bin/keeper-smk shell`), then enable persistent or biometric login as above.
+
+Keeper Commander and Keeper SMK have separate logins and vaults. When both are installed, Keeper Commander is used until you switch with **Switch to Keeper SMK** / **Switch to Keeper Commander**. Your choice is remembered. With only one installed, it's used automatically.
 
 > **Note**: If you've made configuration changes to the Commander CLI manually, please reload your editor window by pressing **Ctrl+Shift+P** (or **Cmd+Shift+P** on Mac), then select `Developer: Reload Window`.
 
@@ -144,6 +151,7 @@ Once authenticated, you can access the following commands through the Command Pa
 | **Open Logs**                    | View extension activity logs                            | Debug and monitor extension operations                    |
 | **Authenticate** (KSM Mode only) | Authenticate KSM using various configuration options.   | To use different secrets manager application              |
 | **Switch to CLI / KSM**          | Switch to CLI / KSM mode for current workspace          | Toggle between Commander CLI and KSM modes                |
+| **Switch to Keeper SMK / Keeper Commander** (CLI Mode only) | Switch to the other Keeper CLI (shown only when it's installed) | Use the Keeper SMK or Keeper Commander vault |
 
 ### Commands Details:
 
@@ -316,6 +324,8 @@ Once authenticated, you can access the following commands through the Command Pa
 3. A confirmation dialog will appear asking to reload the window
 4. Click **"Reload Window"** to confirm the mode switch
 
+When switching to CLI mode with both Keeper Commander and Keeper SMK installed, you'll be asked which one to use.
+
 ## Extension Settings
 
 The extension provides configuration options:
@@ -329,6 +339,8 @@ The extension provides configuration options:
 | **Debug Enabled**    | Enable detailed logging for debugging | `false` |
 | **Secret Detection** | Enable automatic secret detection     | `true`  |
 | **Mode Type**        | Switch between CLI or KSM mode        | `cli`   |
+| **Cli: Flavor**      | Keeper CLI to use: `auto`, `commander` or `smk` | `auto` |
+| **Cli: Path**        | Path to a specific Keeper CLI executable (overrides detection) | empty |
 
 > **Note:** "Debug mode" and "Mode Type" requires reloading the extension to take effect.<br>
 > Press **Ctrl+Shift+P** (or **Cmd+Shift+P** on Mac), then select `Developer: Reload Window`
@@ -430,6 +442,8 @@ Enable debug logging to see detailed information about extension operations:
 - Install Keeper Commander CLI Binary for your OS by following the [installation guide](https://docs.keeper.io/en/keeperpam/commander-cli/commander-installation-setup)
 - Ensure CLI is accessible from your system PATH
 - Verify installation with `keeper --version` in terminal
+- For Keeper SMK, run your deployment's Commander `setup.sh`, and check `~/.keeper-smk/<host>/bin/keeper-smk --version`
+- If you see "selected Keeper CLI is no longer available", use **Switch to Keeper SMK** / **Switch to Keeper Commander**
 
 #### 8. Authentication Failures (CLI Mode)
 
@@ -438,7 +452,7 @@ Enable debug logging to see detailed information about extension operations:
 **Solutions**:
 
 - Open your terminal or command prompt.
-- Run the following command: `keeper shell`
+- Run the following command: `keeper shell` (for Keeper SMK: `~/.keeper-smk/<host>/bin/keeper-smk shell`)
 - If you're not already logged in, you'll be prompted to enter your Keeper credentials. Follow the prompts to complete the login process.
 - Upon successful login, you'll see the command prompt change to: `My Vault>`
 - Then follow these steps to enable [Persistent login](https://docs.keeper.io/en/keeperpam/commander-cli/commander-installation-setup/logging-in#persistent-login-sessions-stay-logged-in) or [Biometric login](https://docs.keeper.io/en/keeperpam/commander-cli/commander-installation-setup/logging-in#logging-in-with-biometric-authentication)
