@@ -92,6 +92,26 @@ describe('KsmGetValueHandler', () => {
     );
     expect(window.showErrorMessage).toHaveBeenCalledWith(KSM_ERROR_MESSAGES.FAILED_TO_GET_VALUE);
   });
+
+  describe('NSF records', () => {
+    it('shows every record shared to the app, labelled by type', async () => {
+      const records = [
+        { recordUid: 'c1', data: { title: 'Classic One' } },
+        { recordUid: 'n1', data: { title: 'Drive One' }, isDrive: true },
+      ];
+      mockKsmService.isKsmReady.mockResolvedValue(true);
+      (mockKsmService.executeKsmCommand as jest.Mock).mockImplementation(async (cb: any) => cb());
+      (mockKsmService.getSecrets as jest.Mock).mockResolvedValue({ records });
+      const spy = jest.spyOn(handler as any, 'showQuickPickForRecords').mockResolvedValue(undefined);
+
+      await handler.execute();
+
+      expect(spy).toHaveBeenCalledWith([
+        { label: 'Classic One (Classic)', value: 'c1' },
+        { label: 'Drive One (Nested)', value: 'n1' },
+      ]);
+    });
+  });
 });
 
 

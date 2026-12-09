@@ -50,14 +50,11 @@ export class KsmGetValueHandler extends BaseGetValueHandler {
         return;
       }
 
-      /**
-       * Process all records to show in quick pick
-       * label: record title
-       * value: record uid
-       */
+      // Show every record shared to the KSM app (classic and NSF), regardless
+      // of the folder chosen with "Choose Folder", labelled (Nested) / (Classic).
       const processedAllRecords: IRecordQuickPick[] = allRecords.map(
         (record) => ({
-          label: record.data.title,
+          label: `${record.data.title} ${record.isDrive ? '(Nested)' : '(Classic)'}`,
           value: record.recordUid,
         })
       );

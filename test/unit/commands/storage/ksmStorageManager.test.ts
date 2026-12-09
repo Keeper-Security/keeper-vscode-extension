@@ -144,7 +144,7 @@ describe('KsmStorageManager', () => {
         name: 'My Vault',
         parentUid: '/',
         folderPath: 'My Vault / My Vault', // This is what the code actually produces
-        source: '',
+        source: 'classic_folder',
       });
     });
 
@@ -239,7 +239,7 @@ describe('KsmStorageManager', () => {
         name: 'Folder 1',
         parentUid: '/',
         folderPath: 'My Vault / Folder 1',
-        source: '',
+        source: 'classic_folder',
       });
       expect(logger.logDebug).toHaveBeenCalledWith('Resolving paths for 1 folders');
       expect(logger.logDebug).toHaveBeenCalledWith('Resolved paths for 1 folders');
@@ -267,14 +267,14 @@ describe('KsmStorageManager', () => {
         name: 'Parent Folder',
         parentUid: '/',
         folderPath: 'My Vault / Parent Folder',
-        source: '',
+        source: 'classic_folder',
       });
       expect(result[1]).toEqual({
         folderUid: '456',
         name: 'Child Folder',
         parentUid: '123',
         folderPath: 'My Vault / Parent Folder / Child Folder',
-        source: '',
+        source: 'classic_folder',
       });
     });
 
@@ -309,7 +309,7 @@ describe('KsmStorageManager', () => {
         name: 'Child Folder',
         parentUid: '999',
         folderPath: 'My Vault / Child Folder',
-        source: '',
+        source: 'classic_folder',
       });
     });
 
@@ -339,7 +339,7 @@ describe('KsmStorageManager', () => {
         name: 'Level 3',
         parentUid: '2',
         folderPath: 'My Vault / Level 1 / Level 2 / Level 3',
-        source: '',
+        source: 'classic_folder',
       });
     });
 
@@ -438,6 +438,50 @@ describe('KsmStorageManager', () => {
 
       // The code always prepends "My Vault" to all folders, even the root
       expect(result[0].folderPath).toBe('My Vault / My Vault');
+    });
+  });
+
+  describe('NSF support', () => {
+    const folders = [
+      { folderUid: 'shared', name: 'Shared', parentUid: undefined },
+      { folderUid: 'sub', name: 'Sub', parentUid: 'shared' },
+      { folderUid: 'subsub', name: 'SubSub', parentUid: 'sub' },
+      { folderUid: 'drive', name: 'Drive', parentUid: undefined, isDrive: true },
+    ];
+    const select = (folderUid: string | null) =>
+      jest
+        .spyOn(ksmStorageManager, 'getCurrentStorage')
+        .mockReturnValue(folderUid ? ({ folderUid } as any) : null);
+
+    it('marks NSF folders as nested_share_folder', () => {
+      const result = ksmStorageManager.resolveFolderPaths(folders as any);
+      expect(result.find((f) => f.folderUid === 'drive')?.source).toBe('nested_share_folder');
+      expect(result.find((f) => f.folderUid === 'sub')?.source).toBe('classic_folder');
+    });
+
+    it('creates directly in a selected NSF folder', () => {
+      select('drive');
+      expect(ksmStorageManager.resolveCreateOptions(folders as any)).toEqual({ folderUid: 'drive' });
+    });
+
+    it('uses the top-level shared folder for a classic subfolder', () => {
+      select('subsub');
+      expect(ksmStorageManager.resolveCreateOptions(folders as any)).toEqual({
+        folderUid: 'shared',
+        subFolderUid: 'subsub',
+      });
+    });
+
+    it('omits subFolderUid for a top-level shared folder', () => {
+      select('shared');
+      expect(ksmStorageManager.resolveCreateOptions(folders as any)).toEqual({ folderUid: 'shared' });
+    });
+
+    it('returns undefined when nothing is selected or the folder is gone', () => {
+      select(null);
+      expect(ksmStorageManager.resolveCreateOptions(folders as any)).toBeUndefined();
+      select('missing');
+      expect(ksmStorageManager.resolveCreateOptions(folders as any)).toBeUndefined();
     });
   });
 });

@@ -45,7 +45,7 @@ describe('KsmGeneratePasswordHandler', () => {
     jest.clearAllMocks();
     mockSpinner = { show: jest.fn(), hide: jest.fn(), dispose: jest.fn(), updateMessage: jest.fn() } as any;
     mockKsmService = { isKsmReady: jest.fn(), executeKsmCommand: jest.fn(), getFolders: jest.fn() } as any;
-    mockStorageManager = { ensureValidStorage: jest.fn(), getCurrentStorage: jest.fn() } as any;
+    mockStorageManager = { ensureValidStorage: jest.fn(), getCurrentStorage: jest.fn(), resolveCreateOptions: jest.fn().mockReturnValue({ folderUid: 'root' }) } as any;
     handler = new KsmGeneratePasswordHandler(mockSpinner, mockKsmService, mockStorageManager);
     mockActiveEditor = { edit: jest.fn().mockResolvedValue(true), document: { fileName: 'file.txt' }, selection: { active: { line: 0, character: 0 } } };
   });

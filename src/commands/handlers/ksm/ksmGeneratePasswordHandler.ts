@@ -63,14 +63,15 @@ export class KsmGeneratePasswordHandler extends BaseGeneratePasswordHandler {
         this.ksmService.getFolders()
       );
 
-      const sharedRootFolderUid = folders[0]?.folderUid;
-
       const currentStorage = this.storageManager.getCurrentStorage();
 
-      const createOptions: CreateOptions = {
-        folderUid: sharedRootFolderUid,
-        subFolderUid: currentStorage?.folderUid,
-      };
+      const createOptions: CreateOptions | undefined =
+        this.storageManager.resolveCreateOptions(folders);
+      if (!createOptions) {
+        throw new Error(
+          `Selected folder is not available to this application: ${currentStorage?.name ?? 'none'}`
+        );
+      }
 
       const newRec = {
         title: recordName,

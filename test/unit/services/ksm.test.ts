@@ -670,8 +670,32 @@ describe('KsmService', () => {
 
       const result = await ksmService.getFolders();
 
-      expect(getFolders).toHaveBeenCalledWith({ storage: mockStorage });
+      expect(getFolders).toHaveBeenCalledWith({ storage: mockStorage }, true);
       expect(result).toBe(mockFolders);
+    });
+
+    it('should fall back to classic folders when listing NSF folders fails', async () => {
+      const mockFolders = [{ folderUid: '1', name: 'Folder 1' }];
+      (ksmService as any).ksmStorage = mockStorage;
+      (ksmService as any).isInitialized = true;
+      (getFolders as jest.Mock)
+        .mockRejectedValueOnce(new Error('record limit'))
+        .mockResolvedValueOnce(mockFolders);
+
+      const result = await ksmService.getFolders();
+
+      expect(getFolders).toHaveBeenNthCalledWith(1, { storage: mockStorage }, true);
+      expect(getFolders).toHaveBeenNthCalledWith(2, { storage: mockStorage });
+      expect(result).toBe(mockFolders);
+    });
+
+    it('should list classic folders only when includeNsf is false', async () => {
+      (ksmService as any).ksmStorage = mockStorage;
+      (getFolders as jest.Mock).mockResolvedValue([]);
+
+      await ksmService.getFolders(false);
+
+      expect(getFolders).toHaveBeenCalledWith({ storage: mockStorage });
     });
   });
 

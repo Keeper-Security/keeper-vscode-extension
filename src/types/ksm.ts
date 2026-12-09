@@ -9,7 +9,10 @@ export interface IKsmGetSecretsResponse {
 interface IRecord {
   recordUid: string;
   folderUid: string;
+  innerFolderUid?: string;
   data: IRecordData;
+  // true for a record in an NSF (Keeper Drive) folder
+  isDrive?: boolean;
 }
 
 export interface IRecordData {

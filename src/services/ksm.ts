@@ -420,10 +420,28 @@ export class KsmService {
     )) as IKsmGetSecretsResponse;
   }
 
-  public async getFolders(): Promise<IKsmGetFoldersResponse[]> {
-    return (await getFolders({
-      storage: this.ksmStorage as KeyValueStorage,
-    })) as IKsmGetFoldersResponse[];
+  /**
+   * Lists the folders shared to the application. By default this includes NSF
+   * (Keeper Drive) folders, marked with `isDrive`. Listing NSF folders reads
+   * every record the application can access and fails above the server limit
+   * (30,000 records); in that case fall back to classic folders only.
+   */
+  public async getFolders(
+    includeNsf = true
+  ): Promise<IKsmGetFoldersResponse[]> {
+    const options = { storage: this.ksmStorage as KeyValueStorage };
+    if (!includeNsf) {
+      return (await getFolders(options)) as IKsmGetFoldersResponse[];
+    }
+    try {
+      return (await getFolders(options, true)) as IKsmGetFoldersResponse[];
+    } catch (error) {
+      logger.logError(
+        'Failed to list NSF folders, falling back to classic folders only',
+        error
+      );
+      return (await getFolders(options)) as IKsmGetFoldersResponse[];
+    }
   }
 
   public async createSecret(

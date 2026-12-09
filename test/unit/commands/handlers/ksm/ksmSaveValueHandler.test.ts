@@ -42,7 +42,7 @@ describe('KsmSaveValueHandler', () => {
     jest.clearAllMocks();
     mockSpinner = { show: jest.fn(), hide: jest.fn(), dispose: jest.fn(), updateMessage: jest.fn() } as any;
     mockKsmService = { isKsmReady: jest.fn(), executeKsmCommand: jest.fn(), createSecret: jest.fn(), getFolders: jest.fn() } as any;
-    mockStorageManager = { ensureValidStorage: jest.fn(), getCurrentStorage: jest.fn() } as any;
+    mockStorageManager = { ensureValidStorage: jest.fn(), getCurrentStorage: jest.fn(), resolveCreateOptions: jest.fn().mockReturnValue({ folderUid: 'root' }) } as any;
     handler = new KsmSaveValueHandler(mockSpinner, mockKsmService, mockStorageManager);
   });
 
