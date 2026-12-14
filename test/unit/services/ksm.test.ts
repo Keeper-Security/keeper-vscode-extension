@@ -670,8 +670,44 @@ describe('KsmService', () => {
 
       const result = await ksmService.getFolders();
 
-      expect(getFolders).toHaveBeenCalledWith({ storage: mockStorage });
+      expect(getFolders).toHaveBeenCalledWith({ storage: mockStorage }, true);
       expect(result).toBe(mockFolders);
+    });
+
+    it('should fall back to classic folders when listing NSF folders fails', async () => {
+      const mockFolders = [{ folderUid: '1', name: 'Folder 1' }];
+      (ksmService as any).ksmStorage = mockStorage;
+      (getFolders as jest.Mock)
+        .mockRejectedValueOnce(new Error('record limit'))
+        .mockResolvedValueOnce(mockFolders);
+
+      const result = await ksmService.getFolders();
+
+      expect(getFolders).toHaveBeenNthCalledWith(1, { storage: mockStorage }, true);
+      expect(getFolders).toHaveBeenNthCalledWith(2, { storage: mockStorage });
+      expect(result).toBe(mockFolders);
+      expect(ksmService.nsfListingSkipped).toBe(true);
+    });
+
+    it('should clear the skipped flag on the next successful NSF listing', async () => {
+      (ksmService as any).ksmStorage = mockStorage;
+      (getFolders as jest.Mock)
+        .mockRejectedValueOnce(new Error('record limit'))
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+
+      await ksmService.getFolders();
+      await ksmService.getFolders();
+
+      expect(ksmService.nsfListingSkipped).toBe(false);
+    });
+
+    it('should throw when the classic retry fails too (network or auth)', async () => {
+      (ksmService as any).ksmStorage = mockStorage;
+      (getFolders as jest.Mock).mockRejectedValue(new Error('network down'));
+
+      await expect(ksmService.getFolders()).rejects.toThrow('network down');
+      expect(ksmService.nsfListingSkipped).toBe(false);
     });
   });
 

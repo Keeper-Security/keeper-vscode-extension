@@ -208,6 +208,7 @@ Once authenticated, you can access the following commands through the Command Pa
 3. Extension shows the list of available records:
    - **(CLI mode, My Vault only)** Classic and NSF records are shown together. Each entry is tagged `(Classic)` or `(Nested)` to make the source clear.
    - When a specific folder is selected via `Choose Folder`, only records from that folder are shown.
+   - **(KSM mode)** Every record shared to your Secrets Manager application is shown, regardless of the folder chosen with `Choose Folder`. Classic and NSF records are tagged `(Classic)` or `(Nested)`.
 4. Select a `record`, then the `field` you want to use
 5. Extension inserts the keeper reference at the user's last cursor position
 
@@ -254,7 +255,8 @@ Once authenticated, you can access the following commands through the Command Pa
 1. Open Command Palette
 2. Type `Keeper Security: Choose Folder` and select it
 3. Extension displays available vault folders, including `My Vault` (root)
-   - **(CLI mode)** Each non-root entry is tagged `(Classic Folder)` or `(Nested Share Folder)` for folder type identification.
+   - **(CLI and KSM modes)** Each non-root entry is tagged `(Classic Folder)` or `(Nested Share Folder)` for folder type identification.
+   - **(KSM mode)** NSF folders appear when they are shared directly to the Secrets Manager application. A new record is created directly in a selected NSF folder. An empty NSF folder is not listed, and the folder picker says so. If listing NSF folders fails (it fails above 30,000 shared records), only classic folders are shown, with a warning.
 4. Select the desired folder for this workspace
 5. Future `Save in Keeper Security` and `Generate Password` operations will use the selected folder to store the secret in your Keeper Vault.
    - Selecting `My Vault` defers the choice to record-creation time: you'll then be prompted for the permission model (classic vs new) each time you save or generate a password.
@@ -473,6 +475,7 @@ Refer to the [Logging in guide](https://docs.keeper.io/en/keeperpam/commander-cl
 
 - Verify that you have authenticated correctly. See the [reference](#authenticate-ksm-mode-only) for details
 - Ensure that you have the "Can Edit" permission for the shared folder in your Secrets Manager application.
+- If Nested Share Folders (NSF) are missing and a warning says they could not be listed: listing them reads every record shared to the application and fails above 30,000 records, so only classic folders are shown. Share fewer records with the application to see NSF folders.
 
 ## License
 
