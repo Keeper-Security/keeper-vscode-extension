@@ -7,6 +7,7 @@ export const KSM_INFO_MESSAGES = {
   RETRIEVING_FOLDERS: 'Retrieving folders...',
   RETRIEVING_SECRET_DETAILS: 'Retrieving secret details...',
   NO_RECORD_DATA_FOUND_FOR_RECORD_UID: 'No record data found for record UID',
+  EMPTY_NSF_FOLDER_HINT: 'Empty Nested Share Folders are not listed.',
   NO_FIELDS_TO_SHOW: 'No renderable fields. Field list is empty or only contains object-type values that were excluded from display.',
 } as const;
 
@@ -15,6 +16,8 @@ export const KSM_SUCCESS_MESSAGES = {
 } as const;
 
 export const KSM_ERROR_MESSAGES = {
+  SELECTED_FOLDER_UNAVAILABLE:
+    'The selected folder is no longer available to this application. Please choose a folder and try again.',
   NO_VALUE_FOUND_TO_SAVE: 'Please make a text selection to save its value in the keeper vault.',
   FAILED_TO_CREATE_KEEPER_REFERENCE: 'Failed to create keeper reference for secret',
   FAILED_TO_GET_VALUE: 'Failed to get value from Keeper Secrets Manager',

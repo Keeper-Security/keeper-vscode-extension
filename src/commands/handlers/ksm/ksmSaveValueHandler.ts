@@ -1,6 +1,9 @@
 import { KsmService } from '../../../services/ksm';
 import { BaseSaveValueHandler } from '../base/baseSaveValueHandler';
-import { KsmStorageManager } from '../../storage/ksmStorageManager';
+import {
+  KsmStorageManager,
+  SelectedFolderUnavailableError,
+} from '../../storage/ksmStorageManager';
 import { createKeeperReference, StatusBarSpinner } from '../../../utils/helper';
 import { Range, Uri, window } from 'vscode';
 import { logger } from '../../../utils/logger';
@@ -10,7 +13,6 @@ import {
   KSM_LOGGER_DEBUG_MESSAGES,
   KSM_LOGGER_ERROR_MESSAGES,
 } from '../../../utils/ksm-messages';
-import { CreateOptions } from '@keeper-security/secrets-manager-core';
 import {
   KEEPER_NOTATION_FIELD_TYPES,
   KEEPER_RECORD_TYPES,
@@ -73,19 +75,8 @@ export class KsmSaveValueHandler extends BaseSaveValueHandler {
 
       this.spinner.show(KSM_INFO_MESSAGES.SAVING_SECRET);
 
-      const folders = await this.ksmService.executeKsmCommand(() =>
-        this.ksmService.getFolders()
-      );
-
       const currentStorage = this.storageManager.getCurrentStorage();
-
-      const createOptions: CreateOptions | undefined =
-        this.storageManager.resolveCreateOptions(folders);
-      if (!createOptions) {
-        throw new Error(
-          `Selected folder is not available to this application: ${currentStorage?.name ?? 'none'}`
-        );
-      }
+      const createOptions = await this.storageManager.getCreateOptions();
 
       const newRec = {
         title: recordName,
@@ -131,7 +122,9 @@ export class KsmSaveValueHandler extends BaseSaveValueHandler {
         error
       );
       window.showErrorMessage(
-        `${KSM_ERROR_MESSAGES.FAILED_TO_SAVE_SECRET}`
+        error instanceof SelectedFolderUnavailableError
+          ? error.message
+          : KSM_ERROR_MESSAGES.FAILED_TO_SAVE_SECRET
       );
     } finally {
       this.spinner.hide();

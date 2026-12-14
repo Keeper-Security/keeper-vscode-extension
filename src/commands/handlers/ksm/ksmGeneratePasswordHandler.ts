@@ -1,7 +1,10 @@
 import { window } from 'vscode';
 import { KsmService } from '../../../services/ksm';
 import { createKeeperReference, StatusBarSpinner } from '../../../utils/helper';
-import { KsmStorageManager } from '../../storage/ksmStorageManager';
+import {
+  KsmStorageManager,
+  SelectedFolderUnavailableError,
+} from '../../storage/ksmStorageManager';
 import { BaseGeneratePasswordHandler } from '../base/baseGeneratePasswordHandler';
 import { logger } from '../../../utils/logger';
 import {
@@ -10,10 +13,7 @@ import {
   KSM_LOGGER_DEBUG_MESSAGES,
   KSM_LOGGER_ERROR_MESSAGES,
 } from '../../../utils/ksm-messages';
-import {
-  CreateOptions,
-  generatePassword,
-} from '@keeper-security/secrets-manager-core';
+import { generatePassword } from '@keeper-security/secrets-manager-core';
 import {
   KEEPER_FIELD_TYPES,
   KEEPER_NOTATION_FIELD_TYPES,
@@ -59,19 +59,8 @@ export class KsmGeneratePasswordHandler extends BaseGeneratePasswordHandler {
 
       this.spinner.show(KSM_INFO_MESSAGES.GENERATING_PASSWORD);
 
-      const folders = await this.ksmService.executeKsmCommand(() =>
-        this.ksmService.getFolders()
-      );
-
       const currentStorage = this.storageManager.getCurrentStorage();
-
-      const createOptions: CreateOptions | undefined =
-        this.storageManager.resolveCreateOptions(folders);
-      if (!createOptions) {
-        throw new Error(
-          `Selected folder is not available to this application: ${currentStorage?.name ?? 'none'}`
-        );
-      }
+      const createOptions = await this.storageManager.getCreateOptions();
 
       const newRec = {
         title: recordName,
@@ -117,7 +106,9 @@ export class KsmGeneratePasswordHandler extends BaseGeneratePasswordHandler {
         error
       );
       window.showErrorMessage(
-        `${KSM_ERROR_MESSAGES.FAILED_TO_GENERATE_PASSWORD}`
+        error instanceof SelectedFolderUnavailableError
+          ? error.message
+          : KSM_ERROR_MESSAGES.FAILED_TO_GENERATE_PASSWORD
       );
     } finally {
       this.spinner.hide();
