@@ -121,9 +121,10 @@ export class KsmSaveValueHandler extends BaseSaveValueHandler {
         `${this.constructor.name}: ${KSM_ERROR_MESSAGES.FAILED_TO_SAVE_SECRET}`,
         error
       );
+      const reported = this.storageManager.resolveCreateError(error);
       window.showErrorMessage(
-        error instanceof SelectedFolderUnavailableError
-          ? error.message
+        reported instanceof SelectedFolderUnavailableError
+          ? reported.message
           : KSM_ERROR_MESSAGES.FAILED_TO_SAVE_SECRET
       );
     } finally {

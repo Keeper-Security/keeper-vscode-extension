@@ -46,7 +46,7 @@ describe('KsmSaveValueHandler', () => {
     jest.clearAllMocks();
     mockSpinner = { show: jest.fn(), hide: jest.fn(), dispose: jest.fn(), updateMessage: jest.fn() } as any;
     mockKsmService = { isKsmReady: jest.fn(), executeKsmCommand: jest.fn(), createSecret: jest.fn(), getFolders: jest.fn() } as any;
-    mockStorageManager = { ensureValidStorage: jest.fn(), getCurrentStorage: jest.fn(), getCreateOptions: jest.fn().mockResolvedValue({ folderUid: 'root' }) } as any;
+    mockStorageManager = { ensureValidStorage: jest.fn(), getCurrentStorage: jest.fn(), getCreateOptions: jest.fn().mockResolvedValue({ folderUid: 'root' }), resolveCreateError: jest.fn((error: unknown) => error) } as any;
     handler = new KsmSaveValueHandler(mockSpinner, mockKsmService, mockStorageManager);
   });
 
@@ -185,7 +185,19 @@ describe('KsmSaveValueHandler', () => {
         { folderUid: 'nsf1' },
         expect.objectContaining({ title: 'Rec' })
       );
-      expect(mockKsmService.getFolders).not.toHaveBeenCalled();
+    });
+
+    it('shows the folder-unavailable message when the create reports the folder is gone', async () => {
+      arrange();
+      (mockStorageManager.getCreateOptions as jest.Mock).mockResolvedValue({ folderUid: 'nsf1' });
+      const sdkError = new Error('Unable to create record - folder key for nsf1 not found.');
+      (mockKsmService.createSecret as jest.Mock).mockRejectedValue(sdkError);
+      (mockStorageManager.resolveCreateError as jest.Mock).mockReturnValue(new SelectedFolderUnavailableError());
+
+      await handler.execute();
+
+      expect(mockStorageManager.resolveCreateError).toHaveBeenCalledWith(sdkError);
+      expect(window.showErrorMessage).toHaveBeenCalledWith(KSM_ERROR_MESSAGES.SELECTED_FOLDER_UNAVAILABLE);
     });
 
     it('shows the folder-unavailable message and creates nothing', async () => {

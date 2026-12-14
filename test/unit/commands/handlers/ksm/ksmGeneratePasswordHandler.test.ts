@@ -49,7 +49,7 @@ describe('KsmGeneratePasswordHandler', () => {
     jest.clearAllMocks();
     mockSpinner = { show: jest.fn(), hide: jest.fn(), dispose: jest.fn(), updateMessage: jest.fn() } as any;
     mockKsmService = { isKsmReady: jest.fn(), executeKsmCommand: jest.fn(), getFolders: jest.fn() } as any;
-    mockStorageManager = { ensureValidStorage: jest.fn(), getCurrentStorage: jest.fn(), getCreateOptions: jest.fn().mockResolvedValue({ folderUid: 'root' }) } as any;
+    mockStorageManager = { ensureValidStorage: jest.fn(), getCurrentStorage: jest.fn(), getCreateOptions: jest.fn().mockResolvedValue({ folderUid: 'root' }), resolveCreateError: jest.fn((error: unknown) => error) } as any;
     handler = new KsmGeneratePasswordHandler(mockSpinner, mockKsmService, mockStorageManager);
     mockActiveEditor = { edit: jest.fn().mockResolvedValue(true), document: { fileName: 'file.txt' }, selection: { active: { line: 0, character: 0 } } };
   });
@@ -131,7 +131,21 @@ describe('KsmGeneratePasswordHandler', () => {
     await handler.execute();
 
     expect(mockKsmService.createSecret).toHaveBeenCalledWith({ folderUid: 'nsf1' }, expect.objectContaining({ title: 'Rec' }));
-    expect(mockKsmService.getFolders).not.toHaveBeenCalled();
+  });
+
+  it('shows the folder-unavailable message when the create reports the folder is gone', async () => {
+    mockKsmService.isKsmReady.mockResolvedValue(true);
+    (window.showInputBox as jest.Mock).mockResolvedValue('Rec');
+    mockStorageManager.ensureValidStorage.mockResolvedValue(true);
+    (mockKsmService.executeKsmCommand as jest.Mock).mockImplementation(async (cb: any) => cb());
+    const sdkError = new Error('Unable to create record - folder key for nsf1 not found.');
+    mockKsmService.createSecret = jest.fn().mockRejectedValue(sdkError) as any;
+    (mockStorageManager.resolveCreateError as jest.Mock).mockReturnValue(new SelectedFolderUnavailableError());
+
+    await handler.execute();
+
+    expect(mockStorageManager.resolveCreateError).toHaveBeenCalledWith(sdkError);
+    expect(window.showErrorMessage).toHaveBeenCalledWith(KSM_ERROR_MESSAGES.SELECTED_FOLDER_UNAVAILABLE);
   });
 
   it('shows the folder-unavailable message and creates nothing', async () => {

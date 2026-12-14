@@ -554,4 +554,44 @@ describe('KsmStorageManager', () => {
       );
     });
   });
+  describe('resolveCreateError', () => {
+    beforeEach(() => {
+      jest.spyOn(ksmStorageManager, 'getCurrentStorage').mockReturnValue({ folderUid: 'nsf1', name: 'Drive' } as any);
+      jest.spyOn(ksmStorageManager, 'setCurrentStorage').mockImplementation(() => undefined);
+    });
+
+    it('maps the SDK folder-key error and clears the selection', () => {
+      const result = ksmStorageManager.resolveCreateError(
+        new Error('Unable to create record - folder key for nsf1 not found. An NSF (Keeper Drive) folder must be shared directly to the application and hold at least one record.')
+      );
+
+      expect(result).toBeInstanceOf(SelectedFolderUnavailableError);
+      expect(ksmStorageManager.setCurrentStorage).toHaveBeenCalledWith(null);
+    });
+
+    it('drops the cached folder list so the next create re-fetches it', async () => {
+      mockKsmService.executeKsmCommand.mockImplementation(async (cb: any) => cb());
+      mockKsmService.getFolders.mockResolvedValue([{ folderUid: 'nsf1', name: 'Drive', isDrive: true }] as any);
+      await ksmStorageManager.getCreateOptions();
+
+      ksmStorageManager.resolveCreateError(new Error('folder key for nsf1 not found'));
+      await ksmStorageManager.getCreateOptions();
+
+      expect(mockKsmService.getFolders).toHaveBeenCalledTimes(2);
+    });
+
+    it('returns other errors unchanged and keeps the selection', () => {
+      const error = new Error('network down');
+
+      expect(ksmStorageManager.resolveCreateError(error)).toBe(error);
+      expect(ksmStorageManager.setCurrentStorage).not.toHaveBeenCalled();
+    });
+
+    it('returns a SelectedFolderUnavailableError unchanged', () => {
+      const error = new SelectedFolderUnavailableError();
+
+      expect(ksmStorageManager.resolveCreateError(error)).toBe(error);
+      expect(ksmStorageManager.setCurrentStorage).not.toHaveBeenCalled();
+    });
+  });
 });

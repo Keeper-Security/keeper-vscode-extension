@@ -26,6 +26,10 @@ export class SelectedFolderUnavailableError extends Error {
   }
 }
 
+// createSecret2 throws this KeeperError when the target folder is not shared
+// to the application (any more), e.g. "folder key for <uid> not found".
+const FOLDER_KEY_NOT_FOUND = /folder key for \S+ not found/i;
+
 // Listing NSF folders downloads every accessible record, so a folder list is
 // reused briefly instead of being fetched again for every command step.
 const FOLDERS_CACHE_TTL_MS = 30_000;
@@ -101,11 +105,38 @@ export class KsmStorageManager extends BaseStorageManager {
       logger.logError(
         `Selected folder is not available to this application: ${this.getCurrentStorage()?.name ?? 'none'}`
       );
-      this.foldersCache = null;
-      this.setCurrentStorage(null);
+      this.clearSelection();
       throw new SelectedFolderUnavailableError();
     }
     return createOptions;
+  }
+
+  /**
+   * Maps an error from creating a record to the error to report. The SDK's
+   * "folder key not found" error means the selected folder is no longer shared
+   * to the application (the cached folder list can be up to 30 s old), so the
+   * selection is cleared and `SelectedFolderUnavailableError` is returned.
+   * Any other error is returned unchanged.
+   */
+  resolveCreateError(error: unknown): unknown {
+    if (
+      error instanceof Error &&
+      !(error instanceof SelectedFolderUnavailableError) &&
+      FOLDER_KEY_NOT_FOUND.test(error.message)
+    ) {
+      logger.logError(
+        `Selected folder is no longer shared to this application: ${this.getCurrentStorage()?.name ?? 'none'}`,
+        error
+      );
+      this.clearSelection();
+      return new SelectedFolderUnavailableError();
+    }
+    return error;
+  }
+
+  private clearSelection(): void {
+    this.foldersCache = null;
+    this.setCurrentStorage(null);
   }
 
   resolveFolderPaths(folders: IKsmGetFoldersResponse[]): IFolder[] {

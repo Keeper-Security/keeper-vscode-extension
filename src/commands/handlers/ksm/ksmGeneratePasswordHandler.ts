@@ -105,9 +105,10 @@ export class KsmGeneratePasswordHandler extends BaseGeneratePasswordHandler {
         `${this.constructor.name}: ${KSM_ERROR_MESSAGES.FAILED_TO_GENERATE_PASSWORD}`,
         error
       );
+      const reported = this.storageManager.resolveCreateError(error);
       window.showErrorMessage(
-        error instanceof SelectedFolderUnavailableError
-          ? error.message
+        reported instanceof SelectedFolderUnavailableError
+          ? reported.message
           : KSM_ERROR_MESSAGES.FAILED_TO_GENERATE_PASSWORD
       );
     } finally {
