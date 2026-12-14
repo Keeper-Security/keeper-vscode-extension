@@ -15,6 +15,11 @@ export const KSM_SUCCESS_MESSAGES = {
   NO_RECORDS_FOUND: 'No records found in vault. Please create a new record first.',
 } as const;
 
+export const KSM_WARNING_MESSAGES = {
+  NSF_FOLDERS_UNAVAILABLE:
+    'Nested Share Folders could not be listed, so only classic folders are shown. Listing them fails when more than 30,000 records are shared to this application.',
+} as const;
+
 export const KSM_ERROR_MESSAGES = {
   SELECTED_FOLDER_UNAVAILABLE:
     'The selected folder is no longer available to this application. Please choose a folder and try again.',

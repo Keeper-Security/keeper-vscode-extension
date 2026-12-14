@@ -539,6 +539,33 @@ describe('KsmStorageManager', () => {
       await expect(ksmStorageManager.getCreateOptions()).rejects.toThrow('record limit');
     });
   });
+  describe('NSF listing fallback warning', () => {
+    const folder = { folderUid: 'c1', name: 'Classic-Azure', parentUid: undefined };
+
+    beforeEach(() => {
+      mockKsmService.executeKsmCommand.mockImplementation(async (cb: any) => cb());
+      mockKsmService.getFolders.mockResolvedValue([folder] as any);
+    });
+
+    it('warns when only classic folders could be listed', async () => {
+      (mockKsmService as any).nsfListingSkipped = true;
+
+      await ksmStorageManager.fetchAvailableFolders();
+
+      expect(window.showWarningMessage).toHaveBeenCalledWith(
+        expect.stringContaining('Nested Share Folders could not be listed')
+      );
+    });
+
+    it('does not warn when NSF folders were listed', async () => {
+      (mockKsmService as any).nsfListingSkipped = false;
+
+      await ksmStorageManager.fetchAvailableFolders();
+
+      expect(window.showWarningMessage).not.toHaveBeenCalled();
+    });
+  });
+
   describe('folder selection hint', () => {
     it('tells the user that empty NSF folders are not listed', async () => {
       const folder = { folderUid: 'c1', name: 'Classic-Azure', parentUid: undefined };

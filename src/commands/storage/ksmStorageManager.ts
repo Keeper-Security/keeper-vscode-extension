@@ -1,4 +1,4 @@
-import { ExtensionContext } from 'vscode';
+import { ExtensionContext, window } from 'vscode';
 import { BaseStorageManager } from './baseStorageManager';
 import { KsmService } from '../../services/ksm';
 import { StatusBarSpinner } from '../../utils/helper';
@@ -7,6 +7,7 @@ import { logger } from '../../utils/logger';
 import {
   KSM_ERROR_MESSAGES,
   KSM_INFO_MESSAGES,
+  KSM_WARNING_MESSAGES,
 } from '../../utils/ksm-messages';
 import { CreateOptions } from '@keeper-security/secrets-manager-core';
 import {
@@ -65,6 +66,9 @@ export class KsmStorageManager extends BaseStorageManager {
   }> {
     logger.logDebug('Fetching folders from Keeper vault');
     const folders = await this.loadFolders();
+    if (this.ksmService.nsfListingSkipped) {
+      window.showWarningMessage(KSM_WARNING_MESSAGES.NSF_FOLDERS_UNAVAILABLE);
+    }
 
     logger.logDebug(`Retrieved ${folders.length} folders from vault`);
 

@@ -27,6 +27,8 @@ interface KsmAuthResult {
 
 export class KsmService {
   private isInitialized = false;
+  /** true when the last `getFolders()` returned classic folders only */
+  public nsfListingSkipped = false;
   private ksmStorage: KeyValueStorage | null = null;
   private readonly configFileName = KSM_CONFIG_FILE_NAME;
 
@@ -424,14 +426,26 @@ export class KsmService {
    * Lists the folders shared to the application, including NSF (Keeper Drive)
    * folders, marked with `isDrive`. Listing NSF folders reads every record the
    * application can access and fails above the server limit (30,000 records).
-   * The error is thrown, not hidden: NSF is the primary folder type, so a
-   * classic-only list would silently hide the user's main folders.
+   * Then classic folders are listed on their own, as before NSF support, and
+   * `nsfListingSkipped` is set so the caller can tell the user. A failure that
+   * is not about NSF (network, auth) fails the classic retry too and is thrown.
    */
   public async getFolders(): Promise<IKsmGetFoldersResponse[]> {
-    return (await getFolders(
-      { storage: this.ksmStorage as KeyValueStorage },
-      true
-    )) as IKsmGetFoldersResponse[];
+    const options = { storage: this.ksmStorage as KeyValueStorage };
+    this.nsfListingSkipped = false;
+    try {
+      return (await getFolders(options, true)) as IKsmGetFoldersResponse[];
+    } catch (error) {
+      logger.logError(
+        'Failed to list NSF folders, falling back to classic folders only',
+        error
+      );
+      const classicFolders = (await getFolders(
+        options
+      )) as IKsmGetFoldersResponse[];
+      this.nsfListingSkipped = true;
+      return classicFolders;
+    }
   }
 
   public async createSecret(
