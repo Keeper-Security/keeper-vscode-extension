@@ -5,7 +5,7 @@ import { StatusBarSpinner, createKeeperReference } from '../../../../../src/util
 import { logger } from '../../../../../src/utils/logger';
 import { KEEPER_NOTATION_FIELD_TYPES } from '../../../../../src/utils/constants';
 import { IRecordQuickPick } from '../../../../../src/types/ksm';
-import { KSM_ERROR_MESSAGES, KSM_LOGGER_DEBUG_MESSAGES, KSM_LOGGER_ERROR_MESSAGES, KSM_SUCCESS_MESSAGES } from '../../../../../src/utils/ksm-messages';
+import { KSM_ERROR_MESSAGES, KSM_LOGGER_DEBUG_MESSAGES, KSM_LOGGER_ERROR_MESSAGES, KSM_SUCCESS_MESSAGES, KSM_WARNING_MESSAGES } from '../../../../../src/utils/ksm-messages';
 
 jest.mock('../../../../../src/services/ksm');
 jest.mock('../../../../../src/utils/logger');
@@ -19,6 +19,7 @@ jest.mock('vscode', () => ({
     showQuickPick: jest.fn(),
     showInformationMessage: jest.fn(),
     showErrorMessage: jest.fn(),
+    showWarningMessage: jest.fn(),
     activeTextEditor: null,
     createOutputChannel: jest.fn(() => ({ appendLine: jest.fn(), append: jest.fn(), show: jest.fn(), hide: jest.fn(), dispose: jest.fn(), clear: jest.fn() })),
   },
@@ -112,6 +113,50 @@ describe('KsmGetValueHandler', () => {
       ]);
     });
   });
+
+  describe('above the record limit', () => {
+    const records = [{ recordUid: 'c1', data: { title: 'Classic One' } }];
+    const arrange = (storage: unknown, partial = false) => {
+      const storageManager = { getCurrentStorage: jest.fn().mockReturnValue(storage) } as any;
+      handler = new KsmGetValueHandler(mockSpinner, mockKsmService, storageManager);
+      mockKsmService.isKsmReady.mockResolvedValue(true);
+      (mockKsmService.executeKsmCommand as jest.Mock).mockImplementation(async (cb: any) => cb());
+      (mockKsmService.getSecrets as jest.Mock).mockResolvedValue({ records, partial });
+      jest.spyOn(handler as any, 'showQuickPickForRecords').mockResolvedValue(undefined);
+    };
+
+    it('passes the selected NSF folder so its records are loaded', async () => {
+      arrange({ folderUid: 'nsf1', name: 'Drive', parentUid: '/', source: 'nested_share_folder' });
+
+      await handler.execute();
+
+      expect(mockKsmService.getSecrets).toHaveBeenCalledWith(['nsf1']);
+    });
+
+    it('passes no extra folder for a classic selection or no selection', async () => {
+      arrange({ folderUid: 'c1', name: 'Shared', parentUid: '/', source: 'classic_folder' });
+      await handler.execute();
+      expect(mockKsmService.getSecrets).toHaveBeenLastCalledWith([]);
+
+      arrange(null);
+      await handler.execute();
+      expect(mockKsmService.getSecrets).toHaveBeenLastCalledWith([]);
+    });
+
+    it('warns when records were loaded folder by folder', async () => {
+      arrange(null, true);
+
+      await handler.execute();
+
+      expect(window.showWarningMessage).toHaveBeenCalledWith(KSM_WARNING_MESSAGES.RECORDS_LOADED_BY_FOLDER);
+    });
+
+    it('does not warn for a normal load', async () => {
+      arrange(null, false);
+
+      await handler.execute();
+
+      expect(window.showWarningMessage).not.toHaveBeenCalled();
+    });
+  });
 });
-
-

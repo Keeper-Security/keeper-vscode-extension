@@ -4,6 +4,11 @@ export interface IKsmGetSecretsResponse {
   appData: IAppData;
   records: IRecord[];
   expiresOn: string | undefined;
+  /**
+   * true when the records were loaded folder by folder because the server
+   * rejected loading them all at once (record limit), so some may be missing
+   */
+  partial?: boolean;
 }
 
 interface IRecord {

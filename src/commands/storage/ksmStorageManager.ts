@@ -103,7 +103,11 @@ export class KsmStorageManager extends BaseStorageManager {
     logger.logDebug('Fetching folders from Keeper vault');
     const { folders, nsfListingSkipped } = await this.loadFolders();
     if (nsfListingSkipped) {
-      window.showWarningMessage(KSM_WARNING_MESSAGES.NSF_FOLDERS_UNAVAILABLE);
+      window.showWarningMessage(
+        KSM_WARNING_MESSAGES.NSF_FOLDERS_UNAVAILABLE(
+          this.ksmService.nsfListingSkippedReason
+        )
+      );
     }
 
     logger.logDebug(`Retrieved ${folders.length} folders from vault`);

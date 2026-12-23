@@ -16,8 +16,10 @@ export const KSM_SUCCESS_MESSAGES = {
 } as const;
 
 export const KSM_WARNING_MESSAGES = {
-  NSF_FOLDERS_UNAVAILABLE:
-    'Nested Share Folders could not be listed, so only classic folders are shown. Listing them fails when more than 30,000 records are shared to this application.',
+  NSF_FOLDERS_UNAVAILABLE: (reason?: string): string =>
+    `Nested Share Folders could not be listed, so only classic folders are shown${reason ? ` (server: ${reason})` : ''}. This happens when more than 30,000 records are shared to this application.`,
+  RECORDS_LOADED_BY_FOLDER:
+    'This application has too many records to load at once, so records were loaded folder by folder. Records in Nested Share Folders other than the selected folder are not shown.',
 } as const;
 
 export const KSM_ERROR_MESSAGES = {

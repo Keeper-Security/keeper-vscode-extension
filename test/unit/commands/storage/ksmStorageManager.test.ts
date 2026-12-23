@@ -603,6 +603,17 @@ describe('KsmStorageManager', () => {
       mockKsmService.getFolders.mockResolvedValue([folder] as any);
     });
 
+    it('includes the server reason in the warning', async () => {
+      (mockKsmService as any).nsfListingSkipped = true;
+      (mockKsmService as any).nsfListingSkippedReason = 'Too many records';
+
+      await ksmStorageManager.fetchAvailableFolders();
+
+      expect(window.showWarningMessage).toHaveBeenCalledWith(
+        expect.stringContaining('(server: Too many records)')
+      );
+    });
+
     it('warns when only classic folders could be listed', async () => {
       (mockKsmService as any).nsfListingSkipped = true;
 

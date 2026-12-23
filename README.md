@@ -475,7 +475,7 @@ Refer to the [Logging in guide](https://docs.keeper.io/en/keeperpam/commander-cl
 
 - Verify that you have authenticated correctly. See the [reference](#authenticate-ksm-mode-only) for details
 - Ensure that you have the "Can Edit" permission for the shared folder in your Secrets Manager application.
-- If Nested Share Folders (NSF) are missing and a warning says they could not be listed: listing them reads every record shared to the application and fails above 30,000 records, so only classic folders are shown. Share fewer records with the application to see NSF folders.
+- If Nested Share Folders (NSF) are missing and a warning says they could not be listed: listing them reads every record shared to the application, and the server rejects that above 30,000 records. Only classic folders are then shown. A previously selected NSF folder can still be saved into, and Get from Keeper Security loads records folder by folder, but other NSF folders and their records are not shown. Share fewer records with the application to see all NSF folders.
 
 ## License
 
