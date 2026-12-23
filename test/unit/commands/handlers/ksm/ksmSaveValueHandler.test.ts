@@ -2,7 +2,7 @@ import { window } from 'vscode';
 import { KsmSaveValueHandler } from '../../../../../src/commands/handlers/ksm/ksmSaveValueHandler';
 import { BaseSaveValueHandler } from '../../../../../src/commands/handlers/base/baseSaveValueHandler';
 import { KsmService } from '../../../../../src/services/ksm';
-import { KsmStorageManager, SelectedFolderUnavailableError } from '../../../../../src/commands/storage/ksmStorageManager';
+import { KsmStorageManager, SelectedFolderUnavailableError, FolderParentUnavailableError } from '../../../../../src/commands/storage/ksmStorageManager';
 import { StatusBarSpinner, createKeeperReference } from '../../../../../src/utils/helper';
 import { logger } from '../../../../../src/utils/logger';
 import { KEEPER_NOTATION_FIELD_TYPES } from '../../../../../src/utils/constants';
@@ -10,10 +10,15 @@ import { KSM_ERROR_MESSAGES, KSM_INFO_MESSAGES, KSM_LOGGER_DEBUG_MESSAGES, KSM_L
 
 jest.mock('../../../../../src/services/ksm');
 // Keep the real error class so the handler's instanceof check works.
-jest.mock('../../../../../src/commands/storage/ksmStorageManager', () => ({
-  KsmStorageManager: jest.fn(),
-  SelectedFolderUnavailableError: jest.requireActual('../../../../../src/commands/storage/ksmStorageManager').SelectedFolderUnavailableError,
-}));
+jest.mock('../../../../../src/commands/storage/ksmStorageManager', () => {
+  const actual = jest.requireActual('../../../../../src/commands/storage/ksmStorageManager');
+  return {
+    KsmStorageManager: jest.fn(),
+    KsmFolderError: actual.KsmFolderError,
+    SelectedFolderUnavailableError: actual.SelectedFolderUnavailableError,
+    FolderParentUnavailableError: actual.FolderParentUnavailableError,
+  };
+});
 jest.mock('../../../../../src/utils/logger');
 jest.mock('../../../../../src/utils/helper', () => ({
   ...jest.requireActual('../../../../../src/utils/helper'),
@@ -198,6 +203,16 @@ describe('KsmSaveValueHandler', () => {
 
       expect(mockStorageManager.resolveCreateError).toHaveBeenCalledWith(sdkError);
       expect(window.showErrorMessage).toHaveBeenCalledWith(KSM_ERROR_MESSAGES.SELECTED_FOLDER_UNAVAILABLE);
+    });
+
+    it('shows the parent-unavailable message when the shared folder above is not listed', async () => {
+      arrange();
+      (mockStorageManager.getCreateOptions as jest.Mock).mockRejectedValue(new FolderParentUnavailableError());
+
+      await handler.execute();
+
+      expect(mockKsmService.createSecret).not.toHaveBeenCalled();
+      expect(window.showErrorMessage).toHaveBeenCalledWith(KSM_ERROR_MESSAGES.SELECTED_FOLDER_PARENT_UNAVAILABLE);
     });
 
     it('shows the folder-unavailable message and creates nothing', async () => {

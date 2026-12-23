@@ -5,6 +5,7 @@
 - **NSF support in KSM mode**: Nested Share Folders (NSF, Keeper Drive) shared to a Secrets Manager application can now be chosen with **Choose Folder**, and **Save in Keeper Security** and **Generate Password** create records directly in them. **Get from Keeper Security** lists classic and NSF records together, tagged `(Classic)` or `(Nested)`. Requires `@keeper-security/secrets-manager-core` 18.0.0.
   - Listing NSF folders reads every record shared to the application and fails above the server limit of 30,000 records. The extension then lists classic folders only, as before, and shows a warning that Nested Share Folders could not be listed. An empty NSF folder is not listed.
   - **Choose Folder** notes that empty Nested Share Folders are not listed. When no folder is available, it says so instead of opening an empty list.
+  - A selected NSF folder keeps working when only classic folders could be listed: the record is created in it directly. A classic subfolder whose shared folder is not available to the application now says so, instead of failing with a generic error.
   - The folder list is reused for 30 seconds, so a save or generate no longer downloads it again. If the selected folder is no longer shared to the application, Save and Generate Password say so, the saved selection is cleared, and you are asked to choose a folder on the next attempt.
 
 ## 2.4.0

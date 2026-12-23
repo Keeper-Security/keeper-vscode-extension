@@ -16,16 +16,48 @@ import {
 } from '../../utils/constants';
 
 /**
+ * Base class for errors about the folder chosen with "Choose Folder". Its
+ * message is written for the user, so handlers show it as is.
+ */
+export class KsmFolderError extends Error {
+  constructor(message: string, name: string) {
+    super(message);
+    this.name = name;
+  }
+}
+
+/**
  * Thrown when the folder chosen with "Choose Folder" is no longer shared to
  * the application. The saved selection is cleared before this is thrown, so
  * the next command prompts for a folder again.
  */
-export class SelectedFolderUnavailableError extends Error {
+export class SelectedFolderUnavailableError extends KsmFolderError {
   constructor() {
-    super(KSM_ERROR_MESSAGES.SELECTED_FOLDER_UNAVAILABLE);
-    this.name = 'SelectedFolderUnavailableError';
+    super(
+      KSM_ERROR_MESSAGES.SELECTED_FOLDER_UNAVAILABLE,
+      'SelectedFolderUnavailableError'
+    );
   }
 }
+
+/**
+ * Thrown when the selected classic subfolder is listed but the shared folder
+ * above it is not, so there is no shared folder to create the record under.
+ * The selection is kept: the folder itself is still shared.
+ */
+export class FolderParentUnavailableError extends KsmFolderError {
+  constructor() {
+    super(
+      KSM_ERROR_MESSAGES.SELECTED_FOLDER_PARENT_UNAVAILABLE,
+      'FolderParentUnavailableError'
+    );
+  }
+}
+
+/** Why `resolveCreateOptions` could not build options for the selection. */
+export type CreateOptionsResult =
+  | { options: CreateOptions }
+  | { reason: 'not-listed' | 'parent-missing' };
 
 // createSecret2 throws this KeeperError when the target folder is not shared
 // to the application (any more), e.g. "folder key for <uid> not found".
@@ -35,11 +67,15 @@ const FOLDER_KEY_NOT_FOUND = /folder key for \S+ not found/i;
 // reused briefly instead of being fetched again for every command step.
 const FOLDERS_CACHE_TTL_MS = 30_000;
 
+interface FoldersCacheEntry {
+  folders: IKsmGetFoldersResponse[];
+  fetchedAt: number;
+  // true when the list holds classic folders only (NSF listing skipped)
+  nsfListingSkipped: boolean;
+}
+
 export class KsmStorageManager extends BaseStorageManager {
-  private foldersCache: {
-    folders: IKsmGetFoldersResponse[];
-    fetchedAt: number;
-  } | null = null;
+  private foldersCache: FoldersCacheEntry | null = null;
 
   constructor(
     context: ExtensionContext,
@@ -65,8 +101,8 @@ export class KsmStorageManager extends BaseStorageManager {
     rootFolder: IFolder;
   }> {
     logger.logDebug('Fetching folders from Keeper vault');
-    const folders = await this.loadFolders();
-    if (this.ksmService.nsfListingSkipped) {
+    const { folders, nsfListingSkipped } = await this.loadFolders();
+    if (nsfListingSkipped) {
       window.showWarningMessage(KSM_WARNING_MESSAGES.NSF_FOLDERS_UNAVAILABLE);
     }
 
@@ -83,36 +119,67 @@ export class KsmStorageManager extends BaseStorageManager {
   /**
    * Fetches the folder list from KSM and caches it.
    */
-  private async loadFolders(): Promise<IKsmGetFoldersResponse[]> {
+  private async loadFolders(): Promise<FoldersCacheEntry> {
     const folders = await this.ksmService.executeKsmCommand(() =>
       this.ksmService.getFolders()
     );
-    this.foldersCache = { folders, fetchedAt: Date.now() };
-    return folders;
+    this.foldersCache = {
+      folders,
+      fetchedAt: Date.now(),
+      nsfListingSkipped: this.ksmService.nsfListingSkipped,
+    };
+    return this.foldersCache;
   }
 
   /**
    * Returns the `createSecret2` options for the selected folder, reusing the
-   * folder list fetched moments ago when there is one. If the selected folder
-   * is no longer listed, the stale selection is cleared and an error is thrown
-   * so the next run prompts for a folder again.
+   * folder list fetched moments ago when there is one.
+   *
+   * - Selected NSF folder missing from a classic-only list (NSF listing was
+   *   skipped): the folder is used as is. `createSecret2` checks its folder key
+   *   with a folder-filtered request, and `resolveCreateError` handles a
+   *   folder that really is gone.
+   * - Selected folder no longer listed: the selection is cleared and
+   *   `SelectedFolderUnavailableError` is thrown, so the next run prompts.
+   * - Classic subfolder whose shared folder is not listed:
+   *   `FolderParentUnavailableError` is thrown and the selection is kept.
    */
   async getCreateOptions(): Promise<CreateOptions> {
     const cache = this.foldersCache;
-    const folders =
+    const { folders, nsfListingSkipped } =
       cache && Date.now() - cache.fetchedAt < FOLDERS_CACHE_TTL_MS
-        ? cache.folders
+        ? cache
         : await this.loadFolders();
+    const selected = this.getCurrentStorage();
 
-    const createOptions = this.resolveCreateOptions(folders);
-    if (!createOptions) {
-      logger.logError(
-        `Selected folder is not available to this application: ${this.getCurrentStorage()?.name ?? 'none'}`
-      );
-      this.clearSelection();
-      throw new SelectedFolderUnavailableError();
+    const result = this.resolveCreateOptions(folders);
+    if ('options' in result) {
+      return result.options;
     }
-    return createOptions;
+
+    if (result.reason === 'parent-missing') {
+      logger.logError(
+        `Shared folder above the selected folder is not available to this application: ${selected?.name ?? 'none'}`
+      );
+      throw new FolderParentUnavailableError();
+    }
+
+    if (
+      nsfListingSkipped &&
+      selected?.folderUid &&
+      selected.source === CLI_FOLDER_SOURCE_NESTED_SHARE_FOLDER
+    ) {
+      logger.logDebug(
+        `NSF folders were not listed; creating directly in the selected NSF folder: ${selected.name}`
+      );
+      return { folderUid: selected.folderUid };
+    }
+
+    logger.logError(
+      `Selected folder is not available to this application: ${selected?.name ?? 'none'}`
+    );
+    this.clearSelection();
+    throw new SelectedFolderUnavailableError();
   }
 
   /**
@@ -187,14 +254,17 @@ export class KsmStorageManager extends BaseStorageManager {
    *   folder belongs to, and `subFolderUid` is the selected folder when it is
    *   a subfolder.
    *
-   * Returns `undefined` when no folder is selected or it is no longer listed.
+   * Reasons when no options can be built:
+   * - `not-listed`: nothing is selected, or the selected folder is not listed.
+   * - `parent-missing`: a classic folder's parent chain stops at a folder that
+   *   is not listed (or loops), so its top-level shared folder is unknown.
    */
   resolveCreateOptions(
     folders: IKsmGetFoldersResponse[]
-  ): CreateOptions | undefined {
+  ): CreateOptionsResult {
     const selectedUid = this.getCurrentStorage()?.folderUid;
     if (!selectedUid) {
-      return undefined;
+      return { reason: 'not-listed' };
     }
 
     const folderMap = new Map<string, IKsmGetFoldersResponse>();
@@ -202,27 +272,30 @@ export class KsmStorageManager extends BaseStorageManager {
 
     const selected = folderMap.get(selectedUid);
     if (!selected) {
-      return undefined;
+      return { reason: 'not-listed' };
     }
 
     if (selected.isDrive) {
-      return { folderUid: selected.folderUid };
+      return { options: { folderUid: selected.folderUid } };
     }
 
-    // Walk up to the top-level shared folder (guarding against cycles)
+    // Walk up to the top-level shared folder (parentUid empty or '/')
     let top = selected;
     const visited = new Set<string>([top.folderUid]);
     while (top.parentUid && top.parentUid !== '/') {
       const parent = folderMap.get(top.parentUid);
       if (!parent || visited.has(parent.folderUid)) {
-        break;
+        return { reason: 'parent-missing' };
       }
       visited.add(parent.folderUid);
       top = parent;
     }
 
-    return top.folderUid === selected.folderUid
-      ? { folderUid: top.folderUid }
-      : { folderUid: top.folderUid, subFolderUid: selected.folderUid };
+    return {
+      options:
+        top.folderUid === selected.folderUid
+          ? { folderUid: top.folderUid }
+          : { folderUid: top.folderUid, subFolderUid: selected.folderUid },
+    };
   }
 }

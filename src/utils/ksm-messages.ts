@@ -23,6 +23,8 @@ export const KSM_WARNING_MESSAGES = {
 export const KSM_ERROR_MESSAGES = {
   SELECTED_FOLDER_UNAVAILABLE:
     'The selected folder is no longer available to this application. Please choose a folder and try again.',
+  SELECTED_FOLDER_PARENT_UNAVAILABLE:
+    'The shared folder that contains the selected folder is not available to this application. Check that it is shared to the application with Can Edit permission.',
   NO_VALUE_FOUND_TO_SAVE: 'Please make a text selection to save its value in the keeper vault.',
   FAILED_TO_CREATE_KEEPER_REFERENCE: 'Failed to create keeper reference for secret',
   FAILED_TO_GET_VALUE: 'Failed to get value from Keeper Secrets Manager',

@@ -2,6 +2,7 @@ import { ExtensionContext, window } from 'vscode';
 import {
   KsmStorageManager,
   SelectedFolderUnavailableError,
+  FolderParentUnavailableError,
 } from '../../../../src/commands/storage/ksmStorageManager';
 import { KsmService } from '../../../../src/services/ksm';
 import { StatusBarSpinner } from '../../../../src/utils/helper';
@@ -464,27 +465,41 @@ describe('KsmStorageManager', () => {
 
     it('creates directly in a selected NSF folder', () => {
       select('drive');
-      expect(ksmStorageManager.resolveCreateOptions(folders as any)).toEqual({ folderUid: 'drive' });
+      expect(ksmStorageManager.resolveCreateOptions(folders as any)).toEqual({ options: { folderUid: 'drive' } });
     });
 
     it('uses the top-level shared folder for a classic subfolder', () => {
       select('subsub');
       expect(ksmStorageManager.resolveCreateOptions(folders as any)).toEqual({
-        folderUid: 'shared',
-        subFolderUid: 'subsub',
+        options: { folderUid: 'shared', subFolderUid: 'subsub' },
       });
     });
 
     it('omits subFolderUid for a top-level shared folder', () => {
       select('shared');
-      expect(ksmStorageManager.resolveCreateOptions(folders as any)).toEqual({ folderUid: 'shared' });
+      expect(ksmStorageManager.resolveCreateOptions(folders as any)).toEqual({ options: { folderUid: 'shared' } });
     });
 
-    it('returns undefined when nothing is selected or the folder is gone', () => {
+    it('reports not-listed when nothing is selected or the folder is gone', () => {
       select(null);
-      expect(ksmStorageManager.resolveCreateOptions(folders as any)).toBeUndefined();
+      expect(ksmStorageManager.resolveCreateOptions(folders as any)).toEqual({ reason: 'not-listed' });
       select('missing');
-      expect(ksmStorageManager.resolveCreateOptions(folders as any)).toBeUndefined();
+      expect(ksmStorageManager.resolveCreateOptions(folders as any)).toEqual({ reason: 'not-listed' });
+    });
+
+    it('reports parent-missing for a classic subfolder whose parent is not listed', () => {
+      select('orphan');
+      const withOrphan = [...folders, { folderUid: 'orphan', name: 'Orphan', parentUid: '999' }];
+      expect(ksmStorageManager.resolveCreateOptions(withOrphan as any)).toEqual({ reason: 'parent-missing' });
+    });
+
+    it('reports parent-missing when the parent chain loops', () => {
+      select('a');
+      const loop = [
+        { folderUid: 'a', name: 'A', parentUid: 'b' },
+        { folderUid: 'b', name: 'B', parentUid: 'a' },
+      ];
+      expect(ksmStorageManager.resolveCreateOptions(loop as any)).toEqual({ reason: 'parent-missing' });
     });
   });
   describe('getCreateOptions', () => {
@@ -532,6 +547,47 @@ describe('KsmStorageManager', () => {
       // cache is dropped, so the next call re-fetches
       await expect(ksmStorageManager.getCreateOptions()).rejects.toThrow();
       expect(mockKsmService.getFolders).toHaveBeenCalledTimes(2);
+    });
+
+    it('creates directly in the saved NSF folder when only classic folders could be listed', async () => {
+      (mockKsmService as any).nsfListingSkipped = true;
+      mockKsmService.getFolders.mockResolvedValue([{ folderUid: 'shared', name: 'Shared' }] as any);
+      (ksmStorageManager.getCurrentStorage as jest.Mock).mockReturnValue({
+        folderUid: 'drive', name: 'Drive', parentUid: '/', source: 'nested_share_folder',
+      });
+
+      await expect(ksmStorageManager.getCreateOptions()).resolves.toEqual({ folderUid: 'drive' });
+      expect(ksmStorageManager.setCurrentStorage).not.toHaveBeenCalled();
+    });
+
+    it('still clears a missing classic selection when only classic folders could be listed', async () => {
+      (mockKsmService as any).nsfListingSkipped = true;
+      mockKsmService.getFolders.mockResolvedValue([{ folderUid: 'shared', name: 'Shared' }] as any);
+      (ksmStorageManager.getCurrentStorage as jest.Mock).mockReturnValue({
+        folderUid: 'gone', name: 'Gone', parentUid: '/', source: 'classic_folder',
+      });
+
+      await expect(ksmStorageManager.getCreateOptions()).rejects.toBeInstanceOf(SelectedFolderUnavailableError);
+      expect(ksmStorageManager.setCurrentStorage).toHaveBeenCalledWith(null);
+    });
+
+    it('clears a missing NSF selection when NSF folders were listed', async () => {
+      (mockKsmService as any).nsfListingSkipped = false;
+      mockKsmService.getFolders.mockResolvedValue([{ folderUid: 'shared', name: 'Shared' }] as any);
+      (ksmStorageManager.getCurrentStorage as jest.Mock).mockReturnValue({
+        folderUid: 'drive', name: 'Drive', parentUid: '/', source: 'nested_share_folder',
+      });
+
+      await expect(ksmStorageManager.getCreateOptions()).rejects.toBeInstanceOf(SelectedFolderUnavailableError);
+      expect(ksmStorageManager.setCurrentStorage).toHaveBeenCalledWith(null);
+    });
+
+    it('keeps the selection and throws FolderParentUnavailableError for an orphaned subfolder', async () => {
+      mockKsmService.getFolders.mockResolvedValue([{ folderUid: 'orphan', name: 'Orphan', parentUid: '999' }] as any);
+      (ksmStorageManager.getCurrentStorage as jest.Mock).mockReturnValue({ folderUid: 'orphan', name: 'Orphan' });
+
+      await expect(ksmStorageManager.getCreateOptions()).rejects.toBeInstanceOf(FolderParentUnavailableError);
+      expect(ksmStorageManager.setCurrentStorage).not.toHaveBeenCalled();
     });
 
     it('propagates a folder listing failure instead of hiding NSF folders', async () => {

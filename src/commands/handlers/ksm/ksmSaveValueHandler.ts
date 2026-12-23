@@ -2,7 +2,7 @@ import { KsmService } from '../../../services/ksm';
 import { BaseSaveValueHandler } from '../base/baseSaveValueHandler';
 import {
   KsmStorageManager,
-  SelectedFolderUnavailableError,
+  KsmFolderError,
 } from '../../storage/ksmStorageManager';
 import { createKeeperReference, StatusBarSpinner } from '../../../utils/helper';
 import { Range, Uri, window } from 'vscode';
@@ -123,7 +123,7 @@ export class KsmSaveValueHandler extends BaseSaveValueHandler {
       );
       const reported = this.storageManager.resolveCreateError(error);
       window.showErrorMessage(
-        reported instanceof SelectedFolderUnavailableError
+        reported instanceof KsmFolderError
           ? reported.message
           : KSM_ERROR_MESSAGES.FAILED_TO_SAVE_SECRET
       );

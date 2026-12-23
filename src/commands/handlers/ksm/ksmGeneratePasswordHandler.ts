@@ -3,7 +3,7 @@ import { KsmService } from '../../../services/ksm';
 import { createKeeperReference, StatusBarSpinner } from '../../../utils/helper';
 import {
   KsmStorageManager,
-  SelectedFolderUnavailableError,
+  KsmFolderError,
 } from '../../storage/ksmStorageManager';
 import { BaseGeneratePasswordHandler } from '../base/baseGeneratePasswordHandler';
 import { logger } from '../../../utils/logger';
@@ -107,7 +107,7 @@ export class KsmGeneratePasswordHandler extends BaseGeneratePasswordHandler {
       );
       const reported = this.storageManager.resolveCreateError(error);
       window.showErrorMessage(
-        reported instanceof SelectedFolderUnavailableError
+        reported instanceof KsmFolderError
           ? reported.message
           : KSM_ERROR_MESSAGES.FAILED_TO_GENERATE_PASSWORD
       );
