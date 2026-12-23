@@ -257,7 +257,7 @@ describe('CliGeneratePasswordHandler', () => {
           `- ${recordName}`
       );
       expect(window.showErrorMessage).toHaveBeenCalledWith(
-        CLI_ERROR_MESSAGES.FAILED_TO_GENERATE_PASSWORD
+        `${CLI_ERROR_MESSAGES.FAILED_TO_GENERATE_PASSWORD}: ${CLI_LOGGER_ERROR_MESSAGES.FAILED_TO_CREATE_KEEPER_REFERENCE}`
       );
       expect(mockSpinner.hide).toHaveBeenCalled();
     });
@@ -362,7 +362,7 @@ describe('CliGeneratePasswordHandler', () => {
         error
       );
       expect(window.showErrorMessage).toHaveBeenCalledWith(
-        CLI_ERROR_MESSAGES.FAILED_TO_GENERATE_PASSWORD
+        `${CLI_ERROR_MESSAGES.FAILED_TO_GENERATE_PASSWORD}: CLI command failed`
       );
       expect(mockSpinner.hide).toHaveBeenCalled();
     });
