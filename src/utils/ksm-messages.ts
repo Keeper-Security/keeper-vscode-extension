@@ -27,6 +27,8 @@ export const KSM_ERROR_MESSAGES = {
     'The selected folder is no longer available to this application. Please choose a folder and try again.',
   SELECTED_FOLDER_PARENT_UNAVAILABLE:
     'The shared folder that contains the selected folder is not available to this application. Check that it is shared to the application with Can Edit permission.',
+  MULTILINE_VALUE_NOT_SUPPORTED:
+    'Only single-line values can be saved. The selected text contains line breaks or other control characters.',
   NO_VALUE_FOUND_TO_SAVE: 'Please make a text selection to save its value in the keeper vault.',
   FAILED_TO_CREATE_KEEPER_REFERENCE: 'Failed to create keeper reference for secret',
   FAILED_TO_GET_VALUE: 'Failed to get value from Keeper Secrets Manager',
@@ -39,6 +41,7 @@ export const KSM_ERROR_MESSAGES = {
 } as const;
 
 export const KSM_LOGGER_DEBUG_MESSAGES = {
+  MULTILINE_VALUE_NOT_SUPPORTED: 'Selected value has line breaks or control characters; only single-line values can be saved',
   USER_CANCELLED_RECORD_SELECTION: 'User cancelled while selecting record',
   USER_CANCELLED_FIELD_SELECTION: 'User cancelled while selecting field',
   USER_SELECTED_RECORD: 'User selected record with UID',

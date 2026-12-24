@@ -107,6 +107,20 @@ describe('KsmSaveValueHandler', () => {
     expect(window.showErrorMessage).toHaveBeenCalledWith(KSM_ERROR_MESSAGES.NO_VALUE_FOUND_TO_SAVE);
   });
 
+  it.each([
+    ['a line break', 'line one\nline two'],
+    ['a Windows line break', 'line one\r\nline two'],
+    ['a tab', 'col1\tcol2'],
+  ])('rejects a value with %s before asking for anything', async (_label, value) => {
+    spyGetSelectedText().mockResolvedValue(value);
+
+    await handler.execute();
+
+    expect(window.showErrorMessage).toHaveBeenCalledWith(KSM_ERROR_MESSAGES.MULTILINE_VALUE_NOT_SUPPORTED);
+    expect(mockKsmService.isKsmReady).not.toHaveBeenCalled();
+    expect(mockKsmService.createSecret).not.toHaveBeenCalled();
+  });
+
   it('early return when record name cancelled', async () => {
     spyGetSelectedText().mockResolvedValue('value');
     (mockKsmService.isKsmReady as jest.Mock).mockResolvedValue(true);

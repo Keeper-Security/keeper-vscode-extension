@@ -4,7 +4,11 @@ import {
   KsmStorageManager,
   KsmFolderError,
 } from '../../storage/ksmStorageManager';
-import { createKeeperReference, StatusBarSpinner } from '../../../utils/helper';
+import {
+  createKeeperReference,
+  hasKeeperNotationControlCharacters,
+  StatusBarSpinner,
+} from '../../../utils/helper';
 import { Range, Uri, window } from 'vscode';
 import { logger } from '../../../utils/logger';
 import {
@@ -40,6 +44,19 @@ export class KsmSaveValueHandler extends BaseSaveValueHandler {
       );
       if (!selectedText) {
         window.showErrorMessage(KSM_ERROR_MESSAGES.NO_VALUE_FOUND_TO_SAVE);
+        return;
+      }
+
+      // Same rule as CLI mode: only single-line values are saved
+      if (hasKeeperNotationControlCharacters(selectedText)) {
+        logger.logDebug(
+          this.constructor.name +
+            ': ' +
+            KSM_LOGGER_DEBUG_MESSAGES.MULTILINE_VALUE_NOT_SUPPORTED
+        );
+        window.showErrorMessage(
+          KSM_ERROR_MESSAGES.MULTILINE_VALUE_NOT_SUPPORTED
+        );
         return;
       }
 

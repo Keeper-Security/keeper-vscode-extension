@@ -163,6 +163,7 @@ Once authenticated, you can access the following commands through the Command Pa
 
    **Steps**:
    1. Select text containing a secret (password, token, API key, ...etc)
+      - Only single-line text can be saved (no line breaks or tabs), in both CLI and KSM modes.
    2. Open Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`)
    3. Type `Keeper Security: Save in Keeper Security` and select it
    4. Extension will authenticate with Keeper Security (if needed)
