@@ -3,6 +3,7 @@ import { BaseSaveValueHandler } from '../base/baseSaveValueHandler';
 import { CliService } from '../../../services/cli';
 import { createKeeperReference, StatusBarSpinner } from '../../../utils/helper';
 import { logger } from '../../../utils/logger';
+import { withErrorReason } from '../../../utils/errorReason';
 import {
   CLI_LOGGER_DEBUG_MESSAGES,
   CLI_LOGGER_ERROR_MESSAGES,
@@ -136,7 +137,9 @@ export class CliSaveValueHandler extends BaseSaveValueHandler {
         `${this.constructor.name}: ${CLI_ERROR_MESSAGES.FAILED_TO_SAVE_SECRET}`,
         error
       );
-      window.showErrorMessage(`${CLI_ERROR_MESSAGES.FAILED_TO_SAVE_SECRET}`);
+      window.showErrorMessage(
+        withErrorReason(CLI_ERROR_MESSAGES.FAILED_TO_SAVE_SECRET, error)
+      );
     } finally {
       this.spinner.hide();
     }

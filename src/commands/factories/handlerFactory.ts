@@ -88,7 +88,7 @@ export class HandlerFactory {
       );
       handlers.set(
         COMMANDS.GET_VALUE_FROM_VAULT,
-        new KsmGetValueHandler(spinner, ksmService)
+        new KsmGetValueHandler(spinner, ksmService, storageManager)
       );
       handlers.set(
         COMMANDS.GENERATE_PASSWORD,

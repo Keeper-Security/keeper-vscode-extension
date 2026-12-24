@@ -10,6 +10,7 @@ import {
   createSecret2,
   getFolders,
   getSecrets,
+  getSecrets2,
   initializeStorage,
   KeyValueStorage,
   localConfigStorage,
@@ -19,6 +20,30 @@ import fs from 'fs';
 import { IKsmGetSecretsResponse } from '../types/ksm';
 import { IKsmGetFoldersResponse } from '../types';
 import { KSM_INFO_MESSAGES } from '../utils/ksm-messages';
+import { classifyKsmError, KSM_AUTH_ERROR_PATTERNS } from './ksmErrors';
+
+// Records are loaded at most this many folders at a time above the record limit
+const FOLDER_FETCH_CONCURRENCY = 3;
+
+/** Maps `items` with at most `limit` calls of `fn` in flight, keeping order. */
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await fn(items[index]);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, worker)
+  );
+  return results;
+}
 
 interface KsmAuthResult {
   authType: KSM_METHOD_TYPES;
@@ -27,6 +52,10 @@ interface KsmAuthResult {
 
 export class KsmService {
   private isInitialized = false;
+  /** true when the last `getFolders()` returned classic folders only */
+  public nsfListingSkipped = false;
+  /** the server's reason when NSF listing was skipped */
+  public nsfListingSkippedReason: string | undefined;
   private ksmStorage: KeyValueStorage | null = null;
   private readonly configFileName = KSM_CONFIG_FILE_NAME;
 
@@ -256,16 +285,10 @@ export class KsmService {
       await getSecrets({ storage });
       return false;
     } catch (error) {
-      const expiredPatterns = [
-        'access_denied',
-        'signature is invalid',
-        'authentication failed',
-        'token expired',
-        'Client Id is missing',
-      ];
-
       const errorMessage = error?.toString() || '';
-      return expiredPatterns.some((pattern) => errorMessage.includes(pattern));
+      return KSM_AUTH_ERROR_PATTERNS.some((pattern) =>
+        errorMessage.includes(pattern)
+      );
     }
   }
 
@@ -401,12 +424,84 @@ export class KsmService {
   }
 
   /**
-   * Get secrets from KSM
+   * Gets every record shared to the application. Above the server's record
+   * limit, loading them all at once is rejected; then records are loaded
+   * folder by folder instead: each top-level classic shared folder plus
+   * `extraFolderUids` (e.g. the selected NSF folder, which cannot be listed at
+   * that size). The result is marked `partial`. Other errors are thrown.
    */
-  public async getSecrets(): Promise<IKsmGetSecretsResponse> {
-    return (await getSecrets({
-      storage: this.ksmStorage as KeyValueStorage,
-    })) as IKsmGetSecretsResponse;
+  public async getSecrets(
+    extraFolderUids: string[] = []
+  ): Promise<IKsmGetSecretsResponse> {
+    const options = { storage: this.ksmStorage as KeyValueStorage };
+    try {
+      return (await getSecrets(options)) as IKsmGetSecretsResponse;
+    } catch (error) {
+      const { kind, serverMessage } = classifyKsmError(error);
+      if (kind !== 'server-rejected') {
+        throw error;
+      }
+      logger.logError(
+        `Loading all records was rejected (${serverMessage ?? 'no reason'}); loading records folder by folder`,
+        error
+      );
+      return await this.getSecretsByFolder(options, extraFolderUids, error);
+    }
+  }
+
+  private async getSecretsByFolder(
+    options: { storage: KeyValueStorage },
+    extraFolderUids: string[],
+    originalError: unknown
+  ): Promise<IKsmGetSecretsResponse> {
+    const classicFolders = (await getFolders(
+      options
+    )) as IKsmGetFoldersResponse[];
+    const targets = [
+      ...new Set([
+        ...classicFolders
+          .filter((folder) => !folder.parentUid)
+          .map((folder) => folder.folderUid),
+        ...extraFolderUids,
+      ]),
+    ];
+
+    const results = await mapWithConcurrency(
+      targets,
+      FOLDER_FETCH_CONCURRENCY,
+      async (folderUid) => {
+        try {
+          return (await getSecrets2(options, {
+            foldersFilter: [folderUid],
+          })) as IKsmGetSecretsResponse;
+        } catch (error) {
+          logger.logError(`Failed to load records of folder ${folderUid}`, error);
+          return null;
+        }
+      }
+    );
+
+    const loaded = results.filter(
+      (result): result is IKsmGetSecretsResponse => result !== null
+    );
+    if (loaded.length === 0) {
+      throw originalError;
+    }
+
+    const records = new Map<string, IKsmGetSecretsResponse['records'][number]>();
+    loaded.forEach((result) =>
+      result.records.forEach((record) => records.set(record.recordUid, record))
+    );
+    logger.logDebug(
+      `Loaded ${records.size} records from ${loaded.length} of ${targets.length} folders`
+    );
+
+    return {
+      appData: loaded[0].appData,
+      expiresOn: loaded[0].expiresOn,
+      records: [...records.values()],
+      partial: true,
+    };
   }
 
   public async getSecretByRecordUid(
@@ -420,10 +515,39 @@ export class KsmService {
     )) as IKsmGetSecretsResponse;
   }
 
+  /**
+   * Lists the folders shared to the application, including NSF (Keeper Drive)
+   * folders, marked with `isDrive`. Listing NSF folders reads every record the
+   * application can access and fails above the server limit (30,000 records).
+   * When the server rejects that request, classic folders are listed on their
+   * own, as before NSF support, and `nsfListingSkipped` / `nsfListingSkippedReason`
+   * are set so the caller can tell the user. Any other error is thrown.
+   */
   public async getFolders(): Promise<IKsmGetFoldersResponse[]> {
-    return (await getFolders({
-      storage: this.ksmStorage as KeyValueStorage,
-    })) as IKsmGetFoldersResponse[];
+    const options = { storage: this.ksmStorage as KeyValueStorage };
+    this.nsfListingSkipped = false;
+    this.nsfListingSkippedReason = undefined;
+    try {
+      return (await getFolders(options, true)) as IKsmGetFoldersResponse[];
+    } catch (error) {
+      // Only a request the server rejected (e.g. above the record limit) falls
+      // back. Timeouts, network, throttling and auth errors are thrown, so NSF
+      // folders are never hidden for a transient failure.
+      const { kind, serverMessage } = classifyKsmError(error);
+      if (kind !== 'server-rejected') {
+        throw error;
+      }
+      logger.logError(
+        'Failed to list NSF folders, falling back to classic folders only',
+        error
+      );
+      const classicFolders = (await getFolders(
+        options
+      )) as IKsmGetFoldersResponse[];
+      this.nsfListingSkipped = true;
+      this.nsfListingSkippedReason = serverMessage;
+      return classicFolders;
+    }
   }
 
   public async createSecret(

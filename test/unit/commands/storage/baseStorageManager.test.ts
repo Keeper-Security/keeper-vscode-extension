@@ -40,6 +40,12 @@ class TestStorageManager extends BaseStorageManager {
   }
 }
 
+class HintedStorageManager extends TestStorageManager {
+  protected getFolderSelectionHint(): string {
+    return 'Some folders are hidden.';
+  }
+}
+
 describe('BaseStorageManager', () => {
   let mockContext: ExtensionContext;
   let mockSpinner: jest.Mocked<StatusBarSpinner>;
@@ -623,6 +629,60 @@ describe('BaseStorageManager', () => {
       );
 
       expect(mockContext.workspaceState.update).toHaveBeenCalledWith('currentStorage', null);
+    });
+  });
+  describe('chooseFolder with an empty list or a hint', () => {
+    const vault: IFolder = { folderUid: 'f1', name: 'Classic-Azure', parentUid: '/', folderPath: '/', source: 'classic_folder' };
+    const choose = (manager: TestStorageManager, folders: IFolder[]) =>
+      manager.chooseFolder(async () => ({ availableFolders: folders, rootFolder: folders[0] }));
+
+    it('shows a message and sets no storage when no folders are available', async () => {
+      await choose(storageManager, []);
+
+      expect(window.showInformationMessage).toHaveBeenCalledWith('No folders are available to store secrets.');
+      expect(mockContext.workspaceState.update).not.toHaveBeenCalled();
+      expect(window.showQuickPick).not.toHaveBeenCalled();
+    });
+
+    it('appends the hint to the empty-list message', async () => {
+      await choose(new HintedStorageManager(mockContext, mockSpinner), []);
+
+      expect(window.showInformationMessage).toHaveBeenCalledWith(
+        'No folders are available to store secrets. Some folders are hidden.'
+      );
+    });
+
+    it('appends the hint to the auto-selected folder message', async () => {
+      await choose(new HintedStorageManager(mockContext, mockSpinner), [vault]);
+
+      expect(mockContext.workspaceState.update).toHaveBeenCalledWith('currentStorage', vault);
+      expect(window.showInformationMessage).toHaveBeenCalledWith(
+        'Storage location automatically set to Classic-Azure folder (no other folders available). Some folders are hidden.'
+      );
+    });
+
+    it('appends the hint to the quick pick placeholder', async () => {
+      (window.showQuickPick as jest.Mock).mockResolvedValue(undefined);
+      await choose(new HintedStorageManager(mockContext, mockSpinner), [vault, { ...vault, folderUid: 'f2', name: 'Drive' }]);
+
+      expect(window.showQuickPick).toHaveBeenCalledWith(
+        expect.any(Array),
+        expect.objectContaining({
+          placeHolder: 'Select a folder to use as storage location while saving secrets. Some folders are hidden.',
+        })
+      );
+    });
+
+    it('keeps the placeholder unchanged without a hint', async () => {
+      (window.showQuickPick as jest.Mock).mockResolvedValue(undefined);
+      await choose(storageManager, [vault, { ...vault, folderUid: 'f2', name: 'Drive' }]);
+
+      expect(window.showQuickPick).toHaveBeenCalledWith(
+        expect.any(Array),
+        expect.objectContaining({
+          placeHolder: 'Select a folder to use as storage location while saving secrets',
+        })
+      );
     });
   });
 });

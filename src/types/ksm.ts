@@ -4,12 +4,20 @@ export interface IKsmGetSecretsResponse {
   appData: IAppData;
   records: IRecord[];
   expiresOn: string | undefined;
+  /**
+   * true when the records were loaded folder by folder because the server
+   * rejected loading them all at once (record limit), so some may be missing
+   */
+  partial?: boolean;
 }
 
 interface IRecord {
   recordUid: string;
   folderUid: string;
+  innerFolderUid?: string;
   data: IRecordData;
+  // true for a record in an NSF (Keeper Drive) folder
+  isDrive?: boolean;
 }
 
 export interface IRecordData {
