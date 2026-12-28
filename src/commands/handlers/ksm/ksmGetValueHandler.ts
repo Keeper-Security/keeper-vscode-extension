@@ -2,7 +2,11 @@ import { window } from 'vscode';
 import { KsmService } from '../../../services/ksm';
 import { logger } from '../../../utils/logger';
 import { BaseGetValueHandler } from '../base/baseGetValueHandler';
-import { KEEPER_NOTATION_FIELD_TYPES } from '../../../utils/constants';
+import {
+  CLI_FOLDER_SOURCE_NESTED_SHARE_FOLDER,
+  KEEPER_NOTATION_FIELD_TYPES,
+} from '../../../utils/constants';
+import { KsmStorageManager } from '../../storage/ksmStorageManager';
 import { createKeeperReference, StatusBarSpinner } from '../../../utils/helper';
 import { IRecordQuickPick } from '../../../types/ksm';
 import {
@@ -11,12 +15,14 @@ import {
   KSM_LOGGER_DEBUG_MESSAGES,
   KSM_LOGGER_ERROR_MESSAGES,
   KSM_SUCCESS_MESSAGES,
+  KSM_WARNING_MESSAGES,
 } from '../../../utils/ksm-messages';
 
 export class KsmGetValueHandler extends BaseGetValueHandler {
   constructor(
     private spinner: StatusBarSpinner,
-    private ksmService: KsmService
+    private ksmService: KsmService,
+    private storageManager?: KsmStorageManager
   ) {
     super();
   }
@@ -33,12 +39,25 @@ export class KsmGetValueHandler extends BaseGetValueHandler {
       this.spinner.show(KSM_INFO_MESSAGES.RETRIEVING_SECRETS);
 
       // fetch all records
+      // Above the record limit records are loaded folder by folder, and NSF
+      // folders cannot be listed, so include the selected NSF folder explicitly
+      const selected = this.storageManager?.getCurrentStorage();
+      const extraFolderUids =
+        selected?.folderUid &&
+        selected.source === CLI_FOLDER_SOURCE_NESTED_SHARE_FOLDER
+          ? [selected.folderUid]
+          : [];
+
       const secrets = await this.ksmService.executeKsmCommand(
-        async () => await this.ksmService.getSecrets()
+        async () => await this.ksmService.getSecrets(extraFolderUids)
       );
       const { records: allRecords } = secrets;
 
       this.spinner.hide();
+
+      if (secrets.partial) {
+        window.showWarningMessage(KSM_WARNING_MESSAGES.RECORDS_LOADED_BY_FOLDER);
+      }
 
       if (!allRecords || allRecords.length === 0) {
         logger.logDebug(
@@ -50,14 +69,11 @@ export class KsmGetValueHandler extends BaseGetValueHandler {
         return;
       }
 
-      /**
-       * Process all records to show in quick pick
-       * label: record title
-       * value: record uid
-       */
+      // Show every record shared to the KSM app (classic and NSF), regardless
+      // of the folder chosen with "Choose Folder", labelled (Nested) / (Classic).
       const processedAllRecords: IRecordQuickPick[] = allRecords.map(
         (record) => ({
-          label: record.data.title,
+          label: `${record.data.title} ${record.isDrive ? '(Nested)' : '(Classic)'}`,
           value: record.recordUid,
         })
       );

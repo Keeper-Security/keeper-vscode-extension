@@ -251,7 +251,9 @@ describe('CliSaveValueHandler', () => {
       expect(logger.logError).toHaveBeenCalledWith(
         'CliSaveValueHandler: ' + CLI_LOGGER_ERROR_MESSAGES.FAILED_TO_CREATE_KEEPER_REFERENCE + '- Rec'
       );
-      expect(window.showErrorMessage).toHaveBeenCalledWith(CLI_ERROR_MESSAGES.FAILED_TO_SAVE_SECRET);
+      expect(window.showErrorMessage).toHaveBeenCalledWith(
+        `${CLI_ERROR_MESSAGES.FAILED_TO_SAVE_SECRET}: ${CLI_LOGGER_ERROR_MESSAGES.FAILED_TO_CREATE_KEEPER_REFERENCE}`
+      );
       expect(mockSpinner.hide).toHaveBeenCalled();
     });
 
@@ -289,7 +291,7 @@ describe('CliSaveValueHandler', () => {
         `CliSaveValueHandler: ${CLI_ERROR_MESSAGES.FAILED_TO_SAVE_SECRET}`,
         expect.any(Error)
       );
-      expect(window.showErrorMessage).toHaveBeenCalledWith(CLI_ERROR_MESSAGES.FAILED_TO_SAVE_SECRET);
+      expect(window.showErrorMessage).toHaveBeenCalledWith(`${CLI_ERROR_MESSAGES.FAILED_TO_SAVE_SECRET}: cmd failed`);
       expect(mockSpinner.hide).toHaveBeenCalled();
     });
 

@@ -19,6 +19,8 @@ export interface IKsmGetFoldersResponse {
   folderUid: string;
   name: string;
   parentUid?: string;
+  // true for an NSF (Keeper Drive) folder
+  isDrive?: boolean;
 }
 
 export interface ICurrentStorage {

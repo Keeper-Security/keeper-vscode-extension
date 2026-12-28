@@ -1,5 +1,15 @@
 # Change Log
 
+## Unreleased
+
+- **NSF support in KSM mode**: Nested Share Folders (NSF, Keeper Drive) shared to a Secrets Manager application can now be chosen with **Choose Folder**, and **Save in Keeper Security** and **Generate Password** create records directly in them. **Get from Keeper Security** lists classic and NSF records together, tagged `(Classic)` or `(Nested)`. Requires `@keeper-security/secrets-manager-core` 18.0.0.
+  - Listing NSF folders reads every record shared to the application and fails above the server limit of 30,000 records. When the server rejects it, the extension lists classic folders only, as before, and shows a warning with the server's reason. A timeout, network or sign-in error is reported instead, so NSF folders are not hidden by a temporary failure.
+  - Above the limit, a previously selected NSF folder can still be saved into, and **Get from Keeper Security** loads records folder by folder (classic shared folders plus the selected NSF folder) instead of failing, with a warning that some NSF records may not be shown. An empty NSF folder is not listed.
+  - **Choose Folder** notes that empty Nested Share Folders are not listed. When no folder is available, it says so instead of opening an empty list.
+  - A selected NSF folder keeps working when only classic folders could be listed: the record is created in it directly. A classic subfolder whose shared folder is not available to the application now says so, instead of failing with a generic error.
+  - **Save in Keeper Security** in KSM mode now accepts only single-line values, the same as CLI mode. Text with line breaks or tabs is rejected with a clear message before anything is asked.
+  - The folder list is reused for 30 seconds, so a save or generate no longer downloads it again. If the selected folder is no longer shared to the application, Save and Generate Password say so, the saved selection is cleared, and you are asked to choose a folder on the next attempt.
+
 ## 2.4.0
 
 - **Keeper SMK support** (In CLI mode): The extension now works with Keeper SMK as well as Keeper Commander, without a `keeper -> keeper-smk` symlink.

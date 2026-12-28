@@ -1,7 +1,14 @@
 import { KsmService } from '../../../services/ksm';
 import { BaseSaveValueHandler } from '../base/baseSaveValueHandler';
-import { KsmStorageManager } from '../../storage/ksmStorageManager';
-import { createKeeperReference, StatusBarSpinner } from '../../../utils/helper';
+import {
+  KsmStorageManager,
+  KsmFolderError,
+} from '../../storage/ksmStorageManager';
+import {
+  createKeeperReference,
+  hasKeeperNotationControlCharacters,
+  StatusBarSpinner,
+} from '../../../utils/helper';
 import { Range, Uri, window } from 'vscode';
 import { logger } from '../../../utils/logger';
 import {
@@ -10,7 +17,6 @@ import {
   KSM_LOGGER_DEBUG_MESSAGES,
   KSM_LOGGER_ERROR_MESSAGES,
 } from '../../../utils/ksm-messages';
-import { CreateOptions } from '@keeper-security/secrets-manager-core';
 import {
   KEEPER_NOTATION_FIELD_TYPES,
   KEEPER_RECORD_TYPES,
@@ -38,6 +44,19 @@ export class KsmSaveValueHandler extends BaseSaveValueHandler {
       );
       if (!selectedText) {
         window.showErrorMessage(KSM_ERROR_MESSAGES.NO_VALUE_FOUND_TO_SAVE);
+        return;
+      }
+
+      // Same rule as CLI mode: only single-line values are saved
+      if (hasKeeperNotationControlCharacters(selectedText)) {
+        logger.logDebug(
+          this.constructor.name +
+            ': ' +
+            KSM_LOGGER_DEBUG_MESSAGES.MULTILINE_VALUE_NOT_SUPPORTED
+        );
+        window.showErrorMessage(
+          KSM_ERROR_MESSAGES.MULTILINE_VALUE_NOT_SUPPORTED
+        );
         return;
       }
 
@@ -73,18 +92,8 @@ export class KsmSaveValueHandler extends BaseSaveValueHandler {
 
       this.spinner.show(KSM_INFO_MESSAGES.SAVING_SECRET);
 
-      const folders = await this.ksmService.executeKsmCommand(() =>
-        this.ksmService.getFolders()
-      );
-
-      const sharedRootFolderUid = folders[0]?.folderUid;
-
       const currentStorage = this.storageManager.getCurrentStorage();
-
-      const createOptions: CreateOptions = {
-        folderUid: sharedRootFolderUid,
-        subFolderUid: currentStorage?.folderUid,
-      };
+      const createOptions = await this.storageManager.getCreateOptions();
 
       const newRec = {
         title: recordName,
@@ -129,8 +138,11 @@ export class KsmSaveValueHandler extends BaseSaveValueHandler {
         `${this.constructor.name}: ${KSM_ERROR_MESSAGES.FAILED_TO_SAVE_SECRET}`,
         error
       );
+      const reported = this.storageManager.resolveCreateError(error);
       window.showErrorMessage(
-        `${KSM_ERROR_MESSAGES.FAILED_TO_SAVE_SECRET}`
+        reported instanceof KsmFolderError
+          ? reported.message
+          : KSM_ERROR_MESSAGES.FAILED_TO_SAVE_SECRET
       );
     } finally {
       this.spinner.hide();

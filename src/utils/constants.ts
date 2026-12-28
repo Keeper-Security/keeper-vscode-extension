@@ -275,6 +275,7 @@ export const BASE_HANDLER_MESSAGES = {
     STORAGE_LOCATION_AUTOMATICALLY_SET_TO:
       'Storage location automatically set to',
     STORAGE_LOCATION_SET_TO: 'Storage location set to',
+    NO_FOLDERS_AVAILABLE: 'No folders are available to store secrets.',
   },
   ERROR: {
     NO_FILE_OPEN:

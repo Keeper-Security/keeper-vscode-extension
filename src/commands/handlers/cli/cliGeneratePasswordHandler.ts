@@ -2,6 +2,7 @@ import { window } from 'vscode';
 import { createKeeperReference, StatusBarSpinner } from '../../../utils/helper';
 import { BaseGeneratePasswordHandler } from '../base/baseGeneratePasswordHandler';
 import { logger } from '../../../utils/logger';
+import { withErrorReason } from '../../../utils/errorReason';
 import {
   KEEPER_NOTATION_FIELD_TYPES,
   KEEPER_RECORD_TYPES,
@@ -110,7 +111,7 @@ export class CliGeneratePasswordHandler extends BaseGeneratePasswordHandler {
         error
       );
       window.showErrorMessage(
-        `${CLI_ERROR_MESSAGES.FAILED_TO_GENERATE_PASSWORD}`
+        withErrorReason(CLI_ERROR_MESSAGES.FAILED_TO_GENERATE_PASSWORD, error)
       );
     } finally {
       this.spinner.hide();

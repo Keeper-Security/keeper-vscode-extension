@@ -241,7 +241,11 @@ describe('HandlerFactory', () => {
       );
 
       // Verify KsmGetValueHandler was created
-      expect(KsmGetValueHandler).toHaveBeenCalledWith(mockSpinner, mockKsmService);
+      expect(KsmGetValueHandler).toHaveBeenCalledWith(
+        mockSpinner,
+        mockKsmService,
+        mockKsmStorageManager
+      );
 
       // Verify KsmGeneratePasswordHandler was created
       expect(KsmGeneratePasswordHandler).toHaveBeenCalledWith(

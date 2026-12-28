@@ -1,7 +1,10 @@
 import { window } from 'vscode';
 import { KsmService } from '../../../services/ksm';
 import { createKeeperReference, StatusBarSpinner } from '../../../utils/helper';
-import { KsmStorageManager } from '../../storage/ksmStorageManager';
+import {
+  KsmStorageManager,
+  KsmFolderError,
+} from '../../storage/ksmStorageManager';
 import { BaseGeneratePasswordHandler } from '../base/baseGeneratePasswordHandler';
 import { logger } from '../../../utils/logger';
 import {
@@ -10,10 +13,7 @@ import {
   KSM_LOGGER_DEBUG_MESSAGES,
   KSM_LOGGER_ERROR_MESSAGES,
 } from '../../../utils/ksm-messages';
-import {
-  CreateOptions,
-  generatePassword,
-} from '@keeper-security/secrets-manager-core';
+import { generatePassword } from '@keeper-security/secrets-manager-core';
 import {
   KEEPER_FIELD_TYPES,
   KEEPER_NOTATION_FIELD_TYPES,
@@ -59,18 +59,8 @@ export class KsmGeneratePasswordHandler extends BaseGeneratePasswordHandler {
 
       this.spinner.show(KSM_INFO_MESSAGES.GENERATING_PASSWORD);
 
-      const folders = await this.ksmService.executeKsmCommand(() =>
-        this.ksmService.getFolders()
-      );
-
-      const sharedRootFolderUid = folders[0]?.folderUid;
-
       const currentStorage = this.storageManager.getCurrentStorage();
-
-      const createOptions: CreateOptions = {
-        folderUid: sharedRootFolderUid,
-        subFolderUid: currentStorage?.folderUid,
-      };
+      const createOptions = await this.storageManager.getCreateOptions();
 
       const newRec = {
         title: recordName,
@@ -115,8 +105,11 @@ export class KsmGeneratePasswordHandler extends BaseGeneratePasswordHandler {
         `${this.constructor.name}: ${KSM_ERROR_MESSAGES.FAILED_TO_GENERATE_PASSWORD}`,
         error
       );
+      const reported = this.storageManager.resolveCreateError(error);
       window.showErrorMessage(
-        `${KSM_ERROR_MESSAGES.FAILED_TO_GENERATE_PASSWORD}`
+        reported instanceof KsmFolderError
+          ? reported.message
+          : KSM_ERROR_MESSAGES.FAILED_TO_GENERATE_PASSWORD
       );
     } finally {
       this.spinner.hide();

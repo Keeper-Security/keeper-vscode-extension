@@ -185,6 +185,22 @@ export abstract class BaseStorageManager {
     const { availableFolders, rootFolder } = await getAvailableFolders();
     this.spinner.hide();
 
+    // nothing to choose from (e.g. a KSM app whose only folders are empty NSF
+    // folders): tell the user instead of opening an empty quick pick
+    if (availableFolders.length === 0) {
+      logger.logDebug(
+        this.constructor.name +
+          ': ' +
+          BASE_HANDLER_MESSAGES.LOGGER_DEBUG.NO_FOLDERS_AVAILABLE
+      );
+      window.showInformationMessage(
+        this.withFolderSelectionHint(
+          BASE_HANDLER_MESSAGES.INFO.NO_FOLDERS_AVAILABLE
+        )
+      );
+      return;
+    }
+
     // if no folders available, automatically set root folder and skip quick pick
     // root folder + other folders
     if (availableFolders.length === 1) {
@@ -197,10 +213,12 @@ export abstract class BaseStorageManager {
       this.setCurrentStorage(rootFolder);
 
       window.showInformationMessage(
-        BASE_HANDLER_MESSAGES.INFO.STORAGE_LOCATION_AUTOMATICALLY_SET_TO +
-          ' ' +
-          rootFolder.name +
-          ' folder (no other folders available)'
+        this.withFolderSelectionHint(
+          BASE_HANDLER_MESSAGES.INFO.STORAGE_LOCATION_AUTOMATICALLY_SET_TO +
+            ' ' +
+            rootFolder.name +
+            ' folder (no other folders available)'
+        )
       );
       logger.logDebug(
         this.constructor.name +
@@ -244,9 +262,10 @@ export abstract class BaseStorageManager {
       {
         title:
           BASE_HANDLER_MESSAGES.INPUT.QUICK_PICK_FOR_FOLDER_SELECTION_TITLE,
-        placeHolder:
+        placeHolder: this.withFolderSelectionHint(
           BASE_HANDLER_MESSAGES.INPUT
-            .QUICK_PICK_FOR_FOLDER_SELECTION_PLACEHOLDER,
+            .QUICK_PICK_FOR_FOLDER_SELECTION_PLACEHOLDER
+        ),
         ...commonQuickPickOptions,
       }
     );
@@ -291,6 +310,22 @@ export abstract class BaseStorageManager {
         ' with value: ' +
         selectedFolder.label
     );
+  }
+
+  /**
+   * Extra text shown while choosing a folder. Empty by default; a subclass
+   * overrides it to explain folders that are not listed.
+   */
+  protected getFolderSelectionHint(): string {
+    return '';
+  }
+
+  private withFolderSelectionHint(text: string): string {
+    const hint = this.getFolderSelectionHint();
+    if (!hint) {
+      return text;
+    }
+    return `${text.endsWith('.') ? text : text + '.'} ${hint}`;
   }
 
   getCurrentStorage(): IFolder | null {

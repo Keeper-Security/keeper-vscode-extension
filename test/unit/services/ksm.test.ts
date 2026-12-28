@@ -2,6 +2,7 @@ import { ExtensionContext, Uri, window, workspace } from 'vscode';
 import {
   initializeStorage,
   getSecrets,
+  getSecrets2,
   getFolders,
   createSecret2,
   localConfigStorage,
@@ -53,6 +54,7 @@ jest.mock('../../../src/utils/helper', () => ({
 jest.mock('@keeper-security/secrets-manager-core', () => ({
   initializeStorage: jest.fn(),
   getSecrets: jest.fn(),
+  getSecrets2: jest.fn(),
   getFolders: jest.fn(),
   createSecret2: jest.fn(),
   localConfigStorage: jest.fn(),
@@ -80,6 +82,10 @@ jest.mock('../../../src/utils/ksm-messages', () => ({
     AUTHENTICATED_WITH_KSM: 'Keeper Secrets Manager authenticated successfully',
   },
 }));
+
+// The SDK throws an HTTP error reply as new Error(<raw JSON body>)
+const serverRejection = (message = 'Too many records'): Error =>
+  new Error(JSON.stringify({ result_code: 'error', message }));
 
 describe('KsmService', () => {
   let mockContext: ExtensionContext;
@@ -645,6 +651,70 @@ describe('KsmService', () => {
       expect(getSecrets).toHaveBeenCalledWith({ storage: mockStorage });
       expect(result).toBe(mockSecrets);
     });
+
+    describe('above the record limit', () => {
+      const appData = { title: 'App', type: 'Application' };
+      const folders = [
+        { folderUid: 'shared1', name: 'Shared 1' },
+        { folderUid: 'sub1', name: 'Sub 1', parentUid: 'shared1' },
+        { folderUid: 'shared2', name: 'Shared 2' },
+      ];
+      const byFolder: Record<string, unknown> = {
+        shared1: { appData, records: [{ recordUid: 'r1' }, { recordUid: 'r2' }] },
+        shared2: { appData, records: [{ recordUid: 'r2' }, { recordUid: 'r3' }] },
+        nsf1: { appData, records: [{ recordUid: 'n1', isDrive: true }] },
+      };
+
+      beforeEach(() => {
+        (ksmService as any).ksmStorage = mockStorage;
+        (getSecrets as jest.Mock).mockRejectedValue(serverRejection());
+        (getFolders as jest.Mock).mockResolvedValue(folders);
+        (getSecrets2 as jest.Mock).mockImplementation(async (_opts, query) => {
+          const uid = query.foldersFilter[0];
+          if (!byFolder[uid]) {
+            throw new Error(`no folder ${uid}`);
+          }
+          return byFolder[uid];
+        });
+      });
+
+      it('loads each top-level shared folder and the extra NSF folder, deduplicating records', async () => {
+        const result = await ksmService.getSecrets(['nsf1']);
+
+        expect(getFolders).toHaveBeenCalledWith({ storage: mockStorage });
+        expect((getSecrets2 as jest.Mock).mock.calls.map((c) => c[1].foldersFilter[0]).sort()).toEqual([
+          'nsf1',
+          'shared1',
+          'shared2',
+        ]);
+        expect(result.records.map((r) => r.recordUid).sort()).toEqual(['n1', 'r1', 'r2', 'r3']);
+        expect(result.partial).toBe(true);
+        expect(result.appData).toBe(appData);
+      });
+
+      it('skips a folder that fails and keeps the others', async () => {
+        const result = await ksmService.getSecrets(['missing']);
+
+        expect(result.records.map((r) => r.recordUid).sort()).toEqual(['r1', 'r2', 'r3']);
+        expect(result.partial).toBe(true);
+      });
+
+      it('rethrows the original error when every folder fails', async () => {
+        const original = serverRejection();
+        (getSecrets as jest.Mock).mockRejectedValue(original);
+        (getSecrets2 as jest.Mock).mockRejectedValue(new Error('nope'));
+
+        await expect(ksmService.getSecrets()).rejects.toBe(original);
+      });
+
+      it('does not load by folder for a transient error', async () => {
+        const timeout = new Error('Request to https://x/get_secret timed out after 30000ms');
+        (getSecrets as jest.Mock).mockRejectedValue(timeout);
+
+        await expect(ksmService.getSecrets()).rejects.toBe(timeout);
+        expect(getSecrets2).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('getSecretByRecordUid', () => {
@@ -670,8 +740,52 @@ describe('KsmService', () => {
 
       const result = await ksmService.getFolders();
 
-      expect(getFolders).toHaveBeenCalledWith({ storage: mockStorage });
+      expect(getFolders).toHaveBeenCalledWith({ storage: mockStorage }, true);
       expect(result).toBe(mockFolders);
+    });
+
+    it('should fall back to classic folders when the server rejects the NSF listing', async () => {
+      const mockFolders = [{ folderUid: '1', name: 'Folder 1' }];
+      (ksmService as any).ksmStorage = mockStorage;
+      (getFolders as jest.Mock)
+        .mockRejectedValueOnce(serverRejection())
+        .mockResolvedValueOnce(mockFolders);
+
+      const result = await ksmService.getFolders();
+
+      expect(getFolders).toHaveBeenNthCalledWith(1, { storage: mockStorage }, true);
+      expect(getFolders).toHaveBeenNthCalledWith(2, { storage: mockStorage });
+      expect(result).toBe(mockFolders);
+      expect(ksmService.nsfListingSkipped).toBe(true);
+      expect(ksmService.nsfListingSkippedReason).toBe('Too many records');
+    });
+
+    it('should clear the skipped flag and reason on the next successful NSF listing', async () => {
+      (ksmService as any).ksmStorage = mockStorage;
+      (getFolders as jest.Mock)
+        .mockRejectedValueOnce(serverRejection())
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+
+      await ksmService.getFolders();
+      await ksmService.getFolders();
+
+      expect(ksmService.nsfListingSkipped).toBe(false);
+      expect(ksmService.nsfListingSkippedReason).toBeUndefined();
+    });
+
+    it.each([
+      ['a timeout', new Error('Request to https://keepersecurity.com/api/rest/sm/v1/get_secret timed out after 30000ms')],
+      ['a network error', Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })],
+      ['an auth error', new Error(JSON.stringify({ result_code: 'access_denied' }))],
+      ['a client error', new Error('boom')],
+    ])('should rethrow %s without falling back', async (_label, error) => {
+      (ksmService as any).ksmStorage = mockStorage;
+      (getFolders as jest.Mock).mockRejectedValue(error);
+
+      await expect(ksmService.getFolders()).rejects.toBe(error);
+      expect(getFolders).toHaveBeenCalledTimes(1);
+      expect(ksmService.nsfListingSkipped).toBe(false);
     });
   });
 
